@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brecha — shooter de portales</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="cross"></div>
+    <div id="hurt"></div>
+    <div id="msg"></div>
+    <div class="panel top-left">
+      <div>Oleada <b id="wave">–</b></div>
+      <div>Enemigos <b id="left">0</b></div>
+    </div>
+    <div class="panel top-right">Puntaje <b id="score">0</b></div>
+    <div class="panel bottom-left">
+      <div class="hp"><div id="hp-fill"></div></div>
+      <div>Vida <b id="hp-num">100</b></div>
+    </div>
+    <div class="panel bottom-right">
+      <div id="weapon">Fusil de pulsos</div>
+      <div><b id="ammo">30 / ∞</b></div>
+      <div class="dots"><span id="p0" class="dot">Q</span><span id="p1" class="dot">E</span></div>
+    </div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <h1>BRECHA</h1>
+    <p class="sub">Shooter de arena con portales</p>
+    <ul>
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> moverse · <kbd>Espacio</kbd> saltar · <kbd>Shift</kbd> correr</li>
+      <li><kbd>Clic izq.</kbd> disparar · <kbd>R</kbd> recargar · <kbd>1</kbd><kbd>2</kbd> o rueda: cambiar arma</li>
+      <li><kbd>Q</kbd> y <kbd>E</kbd> colocan los dos portales (o <kbd>Clic der.</kbd> alterna) · <kbd>F</kbd> los cierra</li>
+      <li>Vos, tus balas y los enemigos atraviesan los portales. Las bajas a través de un portal valen ×1,5.</li>
+    </ul>
+    <button id="start">Jugar</button>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <h2>Pausa</h2>
+    <p>Hacé clic para continuar</p>
+  </div>
+
+  <div id="over" class="overlay hidden">
+    <h2>Caíste</h2>
+    <p id="final"></p>
+    <button id="retry">Reintentar</button>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
