@@ -25,11 +25,11 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | `W` `A` `S` `D` | Move |
 | Mouse | Aim |
 | `Space` / `Shift` | Jump (hold in the air: jetpack) / sprint |
-| Left click | Shoot |
+| Left click | Shoot; hold it to keep firing |
 | `V` or middle click | Switch between gun and fists |
 | `R` | Reload |
 | `1`–`5` or wheel | Switch weapon |
-| `Q` / `E` | Open the violet / green portal; press again to close it |
+| `Q` / `E` | Open the violet / green portal; press again to close it (both can be closed back to back) |
 | Right click | Place or move the next portal (alternates) |
 | `F` | Close both portals |
 | Click or `Space` | Skip the replay |
@@ -41,10 +41,10 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | --- | --- |
 | Drag on the left half | Move |
 | Drag on the right half | Look |
-| **Fire** | Shoot (drag it to aim while firing) |
+| **Fire** | Shoot; hold to keep firing, drag it to aim |
 | **P1** / **P2** | Open the violet / green portal; tap again to close it |
 | **Jump** | Jump; keep it held for the jetpack |
-| **Fist** / **Gun** (or tap the selector) | Switch between gun and fists |
+| Gun / Fists selector | Tap either side to switch |
 | **Load**, **Swap** | Reload, switch weapon |
 | **II** | Pause |
 
@@ -52,12 +52,12 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 
 The game opens on an entry screen: its button starts the audio and switches to fullscreen (browsers only allow both after a tap). A fullscreen toggle also sits in the lobby's top bar.
 
-The fighters are round little characters with big eyes, tiny arms and tiny legs; they blink, breathe and swing their limbs when they walk.
+The fighters are round little creatures with long ears, huge sparkly eyes, a cat smile, a scarf and a puff of a tail. Yours has floppy bunny ears and a glowing sprout on its head; the bot is the grumpy cousin with pointed ears, a fang and a spiky tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
 
 The menu shows your character standing in the arena, with four tabs:
 
 - **Play**: game mode and match rules (bot difficulty, bot style, rounds to win, random events).
-- **Locker**: callsign, body colour and accent colour (hands, feet and antenna), applied to the character live.
+- **Locker**: callsign, fur colour and accent colour (scarf, feet and sprout), applied to the character live.
 - **Settings**: look sensitivity, field of view, invert look, music and effects volume.
 - **Manual**: controls, where each weapon is, and the things worth knowing.
 
@@ -91,7 +91,7 @@ It has a difficulty (how well it shoots) and a style (how it likes to fight):
 ## Movement
 
 - **Jetpack**: keep jump held once you are in the air. The fuel runs out in about a second and comes back by itself after a short pause.
-- **Fists**: the melee option you always have. A selector in the HUD shows whether the gun or the fists are up; with the fists up they show in your hands, the fire button throws punches (alternating hands), and you run a little faster. Picking any weapon brings the gun back.
+- **Fists**: the melee option you always have. A selector in the HUD shows whether the gun or the fists are up; with the fists up you see your two mittens held in a guard, the fire button throws punches (alternating hands), and you run a little faster. Picking any weapon brings the gun back.
 
 ## The arena moves
 
@@ -148,6 +148,14 @@ Every so often an event is announced and then lasts a few seconds. It affects bo
 - Each portal shows the other side in real time.
 - You keep your velocity and your view carries through, so falling into a floor portal can launch you out of a wall.
 - The bot only walks through wall portals, but stepping on a linked floor portal drops it out of the other end.
+
+## Look
+
+- Each arena has its own palette, sky and lighting: Grid is a cool night, Stacks a warm dusk.
+- Surfaces are bevelled panels with glowing seams and outlines; the pieces that move wear hazard stripes.
+- A gradient sky with twinkling stars and a large planet, a skyline of lit towers beyond the walls, floor markings, drifting dust and corner light masts.
+- Real-time shadows on computers. Phones use cheaper materials and no shadows.
+- Events show in the scenery too: the lava floor glows and flows, the blackout dims everything but the glowing lines, fog swallows the sky.
 
 ## Sound
 

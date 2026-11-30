@@ -8,49 +8,138 @@ export const ARENA = 28;
 export const boxes = [];
 
 // The arena being played. `movers` are the boxes that slide or rise when the
-// arena shifts; `pads` are the pick-up spots (see buildArena below).
-export const arena = { index: -1, name: '', pads: [], movers: [], spawn: { player: [0, 22], bot: [0, -22] }, shift: 0 };
+// arena shifts; `pads` are the pick-up spots (see ARENAS below).
+export const arena = {
+  index: -1, name: '', pads: [], movers: [], spawn: { player: [0, 22], bot: [0, -22] }, shift: 0,
+  fogColor: new THREE.Color(0x0a1026),
+};
 
-// Lights and the floor material, so events can dim or tint them.
+// Lights, so events can dim them.
 export const lights = [];
-export let floorMat = null;
 
-let group = null;
+let scene = null, group = null, decor = null, low = false;
+let hemi = null, sun = null, sky = null, lava = null, motes = null;
+const lamps = [];
 
-function gridTexture(base, line, accent) {
+// ---------------------------------------------------------------------------
+// Look of each arena: sky, fog, light and the colours of every kind of block.
+// ---------------------------------------------------------------------------
+const HAZARD = { base: '#3b3214', hi: '#55481c', line: '#f2c230' };
+const THEMES = [
+  { // Grid: a cool night
+    skyTop: 0x040716, skyHorizon: 0x1d2f6b, planet: 0xb9a2ff, glow: 0x3fd6c8, fog: 0x0a1026,
+    hemiSky: 0x9db4ff, hemiGround: 0x241c3a, sun: 0xcfd8ff, lamps: [0x3fd6c8, 0xb48cff],
+    kinds: {
+      floor: { base: '#131926', hi: '#1c2536', line: '#3559a8' },
+      wall: { base: '#1a2236', hi: '#263250', line: '#3fd6c8' },
+      block: { base: '#2a2446', hi: '#3b3263', line: '#b48cff' },
+      cover: { base: '#4a3424', hi: '#664832', line: '#ffb347' },
+      deck: { base: '#1c3339', hi: '#284a52', line: '#6dffb0' },
+      shift: HAZARD,
+    },
+  },
+  { // Stacks: dusk, warmer
+    skyTop: 0x150926, skyHorizon: 0x8a3560, planet: 0xffd39a, glow: 0xff8a5c, fog: 0x1c0f26,
+    hemiSky: 0xffc2b0, hemiGround: 0x2a1830, sun: 0xffe0c8, lamps: [0xff7a59, 0xff5ad1],
+    kinds: {
+      floor: { base: '#1f1829', hi: '#2c223a', line: '#9150a6' },
+      wall: { base: '#291d35', hi: '#3a2a4b', line: '#ff7a59' },
+      block: { base: '#3a2340', hi: '#502f58', line: '#ff5ad1' },
+      cover: { base: '#4a3424', hi: '#664832', line: '#ffc66b' },
+      deck: { base: '#2c2944', hi: '#3d3962', line: '#8ad0ff' },
+      shift: HAZARD,
+    },
+  },
+];
+let theme = THEMES[0];
+
+function canvas(size) {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = base;
-  g.fillRect(0, 0, 128, 128);
-  g.fillStyle = accent;
-  g.fillRect(8, 8, 112, 112);
-  g.fillStyle = base;
-  g.fillRect(11, 11, 106, 106);
-  g.strokeStyle = line;
-  g.lineWidth = 4;
-  g.strokeRect(2, 2, 124, 124);
+  c.width = c.height = size;
+  return [c, c.getContext('2d')];
+}
+function toTexture(c, srgb = true) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 }
 
-const mats = {};
+// One 2 m tile of a surface: a bevelled panel with a little grime, plus a
+// second texture holding only the lines that glow.
+function panelTextures(kind, def) {
+  const S = 256;
+  const [c, g] = canvas(S);
+  const [ce, e] = canvas(S);
+  g.fillStyle = def.base;
+  g.fillRect(0, 0, S, S);
+  const inset = kind === 'floor' ? 6 : 14;
+  const grad = g.createLinearGradient(0, inset, 0, S - inset);
+  grad.addColorStop(0, def.hi);
+  grad.addColorStop(1, def.base);
+  g.fillStyle = grad;
+  g.fillRect(inset, inset, S - inset * 2, S - inset * 2);
+  // bevel: light from the top left
+  g.fillStyle = 'rgba(255,255,255,0.13)';
+  g.fillRect(inset, inset, S - inset * 2, 3);
+  g.fillRect(inset, inset, 3, S - inset * 2);
+  g.fillStyle = 'rgba(0,0,0,0.38)';
+  g.fillRect(inset, S - inset - 3, S - inset * 2, 3);
+  g.fillRect(S - inset - 3, inset, 3, S - inset * 2);
+  // grime
+  for (let i = 0; i < 700; i++) {
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.07)';
+    g.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+  e.fillStyle = '#000';
+  e.fillRect(0, 0, S, S);
+  e.strokeStyle = def.line;
+  if (kind === 'shift') {
+    // hazard stripes: this piece moves
+    g.save();
+    g.beginPath(); g.rect(inset, S * 0.42, S - inset * 2, S * 0.16); g.clip();
+    for (let x = -S; x < S * 2; x += 44) {
+      g.fillStyle = 'rgba(214,168,34,0.85)';
+      g.beginPath(); g.moveTo(x, S * 0.58); g.lineTo(x + 22, S * 0.58); g.lineTo(x + 40, S * 0.42); g.lineTo(x + 18, S * 0.42); g.closePath(); g.fill();
+    }
+    g.restore();
+    e.lineWidth = 5; e.strokeRect(3, 3, S - 6, S - 6);
+  } else if (kind === 'cover') {
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 12;
+    g.beginPath(); g.moveTo(inset, inset); g.lineTo(S - inset, S - inset); g.moveTo(S - inset, inset); g.lineTo(inset, S - inset); g.stroke();
+    e.lineWidth = 5; e.strokeRect(3, 3, S - 6, S - 6);
+  } else if (kind === 'floor') {
+    e.globalAlpha = 0.55; e.lineWidth = 3; e.strokeRect(1.5, 1.5, S - 3, S - 3);
+    e.globalAlpha = 0.35; e.fillStyle = def.line;
+    e.fillRect(S / 2 - 10, S / 2 - 1.5, 20, 3); e.fillRect(S / 2 - 1.5, S / 2 - 10, 3, 20);
+  } else {
+    e.lineWidth = 4; e.strokeRect(2, 2, S - 4, S - 4);
+    // a short glowing bar on each panel
+    e.fillStyle = def.line; e.globalAlpha = 0.8;
+    e.fillRect(S * 0.3, S - inset - 16, S * 0.4, 5);
+    // rivets
+    g.fillStyle = 'rgba(0,0,0,0.5)';
+    for (const [x, y] of [[26, 26], [S - 26, 26], [26, S - 26], [S - 26, S - 26]]) { g.beginPath(); g.arc(x, y, 4, 0, 6.283); g.fill(); }
+  }
+  return [toTexture(c), toTexture(ce)];
+}
+
+const matCache = {};
 function material(kind) {
-  if (mats[kind]) return mats[kind];
-  const defs = {
-    floor: ['#141a26', '#2b3a55', '#182030'],
-    wall: ['#1b2233', '#3fd6c8', '#222b40'],
-    block: ['#2a2440', '#b48cff', '#332c4d'],
-    cover: ['#3a2a22', '#ffb347', '#463328'],
-    deck: ['#1d3036', '#6dffb0', '#243b42'],
-    shift: ['#3a2f14', '#f2c230', '#4a3c1a'], // the parts that move
-  };
-  const [base, line, accent] = defs[kind];
-  mats[kind] = new THREE.MeshLambertMaterial({ map: gridTexture(base, line, accent), emissive: 0x000000 });
-  return mats[kind];
+  const key = `${THEMES.indexOf(theme)}/${kind}`;
+  if (matCache[key]) return matCache[key];
+  const [map, emissiveMap] = panelTextures(kind, theme.kinds[kind]);
+  const common = { map, emissiveMap, emissive: 0xffffff, emissiveIntensity: kind === 'floor' ? 0.9 : 1.25 };
+  matCache[key] = low
+    ? new THREE.MeshLambertMaterial(common)
+    : new THREE.MeshStandardMaterial({ ...common, roughness: kind === 'floor' ? 0.62 : 0.8, metalness: kind === 'floor' ? 0.25 : 0.12 });
+  return matCache[key];
+}
+const edgeCache = {};
+function edgeMaterial(color) {
+  if (!edgeCache[color]) edgeCache[color] = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.6 });
+  return edgeCache[color];
 }
 
 function addBox(x0, y0, z0, x1, y1, z1, kind, extra = {}) {
@@ -67,6 +156,11 @@ function addBox(x0, y0, z0, x1, y1, z1, kind, extra = {}) {
   }
   const mesh = new THREE.Mesh(geo, material(kind));
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  if (!low) { mesh.receiveShadow = true; mesh.castShadow = !extra.floor; }
+  if (!extra.floor) {
+    // A thin glowing outline along every edge.
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMaterial(theme.kinds[kind].line)));
+  }
   group.add(mesh);
   const b = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), mesh, ...extra };
   boxes.push(b);
@@ -165,29 +259,266 @@ const ARENAS = [
 ];
 export const ARENA_COUNT = ARENAS.length;
 
-// Call once: lights, fog and the container for the level geometry.
-export function initWorld(scene) {
-  group = new THREE.Group();
-  scene.add(group);
-  floorMat = material('floor');
-  const add = (l) => { scene.add(l); lights.push({ light: l, base: l.intensity }); return l; };
-  add(new THREE.HemisphereLight(0x8fa8ff, 0x2a2238, 1.9));
-  add(new THREE.DirectionalLight(0xffffff, 1.7)).position.set(12, 30, 8);
-  for (const [x, col] of [[-20, 0x3fd6c8], [20, 0xb48cff]]) for (const z of [-20, 20]) {
-    add(new THREE.PointLight(col, 260, 45, 2)).position.set(x, 7, z);
+// ---------------------------------------------------------------------------
+// Scenery: none of this collides with anything.
+// ---------------------------------------------------------------------------
+const SKY_VERT = /* glsl */`
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+// Gradient sky with twinkling stars and a big planet low over the horizon.
+const SKY_FRAG = /* glsl */`
+varying vec3 vDir;
+uniform vec3 uTop, uHor, uPlanet, uFogCol, uPlanetDir;
+uniform float uTime, uDim, uFog;
+float hash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+void main() {
+  vec3 d = normalize(vDir);
+  float h = clamp(d.y, 0.0, 1.0);
+  vec3 col = mix(uHor, uTop, pow(h, 0.5));
+  col += uHor * 0.7 * exp(-abs(d.y) * 8.0);
+  float s = hash(floor(d * 380.0));
+  col += vec3(step(0.9972, s) * smoothstep(0.03, 0.3, d.y) * (0.55 + 0.45 * sin(uTime * 2.0 + s * 90.0)));
+  vec3 pdir = normalize(uPlanetDir);
+  float pd = distance(d, pdir);
+  float shade = 0.5 + 0.5 * dot(normalize(d - pdir), normalize(vec3(-0.7, 0.55, 0.1)));
+  float bands = 0.88 + 0.12 * sin((d.y - pdir.y) * 160.0);
+  col = mix(col, uPlanet * (0.25 + 0.75 * shade) * bands, smoothstep(0.172, 0.166, pd));
+  col += uPlanet * 0.3 * exp(-pd * 6.0);
+  col *= 1.0 - 0.85 * uDim;
+  col = mix(col, uFogCol, uFog);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const LAVA_FRAG = /* glsl */`
+varying vec2 vUv;
+uniform float uTime, uAmount;
+void main() {
+  vec2 p = vUv * 18.0;
+  float n = sin(p.x + uTime * 0.9) * sin(p.y * 1.3 - uTime * 0.7) + 0.5 * sin(p.x * 2.3 - p.y * 1.7 + uTime * 1.6);
+  n = 0.5 + 0.35 * n;
+  vec3 col = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.8, 0.2), smoothstep(0.55, 0.95, n));
+  gl_FragColor = vec4(col * (0.9 + 0.6 * n), uAmount * (0.55 + 0.3 * n));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const UV_VERT = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+// Markings painted on the floor: frame, centre rings, lanes and spawn marks.
+function floorDecal(color) {
+  const S = 1024;
+  const [c, g] = canvas(S);
+  const m = (v) => (v + ARENA) / (ARENA * 2) * S; // metres -> pixels
+  g.strokeStyle = color; g.fillStyle = color; g.lineCap = 'butt';
+  g.globalAlpha = 0.9; g.lineWidth = 5;
+  g.strokeRect(m(-26.6), m(-26.6), m(26.6) - m(-26.6), m(26.6) - m(-26.6));
+  g.globalAlpha = 0.55; g.lineWidth = 3;
+  for (const r of [5.2, 12, 12.6]) { g.beginPath(); g.arc(S / 2, S / 2, r / (ARENA * 2) * S, 0, 6.283); g.stroke(); }
+  g.setLineDash([18, 14]);
+  g.beginPath(); g.moveTo(m(-26.6), S / 2); g.lineTo(m(26.6), S / 2); g.moveTo(S / 2, m(-26.6)); g.lineTo(S / 2, m(26.6)); g.stroke();
+  g.setLineDash([]);
+  // corner brackets
+  g.globalAlpha = 0.9; g.lineWidth = 7;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    g.beginPath(); g.moveTo(m(sx * 24.5), m(sz * 21)); g.lineTo(m(sx * 24.5), m(sz * 24.5)); g.lineTo(m(sx * 21), m(sz * 24.5)); g.stroke();
   }
+  // spawn marks: chevrons pointing into the arena
+  for (const [sx, sz] of [arena.spawn.player, arena.spawn.bot]) {
+    const dir = sz > 0 ? -1 : 1;
+    g.globalAlpha = 0.8; g.lineWidth = 6;
+    g.beginPath(); g.arc(m(sx), m(sz), 1.6 / (ARENA * 2) * S, 0, 6.283); g.stroke();
+    for (let k = 1; k <= 3; k++) {
+      g.globalAlpha = 0.9 - k * 0.2;
+      g.beginPath(); g.moveTo(m(sx - 1.3), m(sz + dir * (1.8 + k))); g.lineTo(m(sx), m(sz + dir * (2.8 + k))); g.lineTo(m(sx + 1.3), m(sz + dir * (1.8 + k))); g.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2, ARENA * 2), new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.012;
+  return mesh;
+}
+
+// Towers beyond the walls, with lit windows.
+function skyline(color) {
+  const [c, g] = canvas(128);
+  g.fillStyle = '#05060c';
+  g.fillRect(0, 0, 128, 128);
+  for (let y = 6; y < 128; y += 14) for (let x = 6; x < 128; x += 12) {
+    if (Math.random() < 0.2) { g.fillStyle = color; g.globalAlpha = 0.2 + Math.random() * 0.45; g.fillRect(x, y, 6, 8); }
+  }
+  const tex = toTexture(c);
+  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  const out = new THREE.Group();
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 44; i++) {
+    const a = i / 44 * 6.283 + rnd() * 0.1, r = 46 + rnd() * 34;
+    const w = 6 + rnd() * 9, h = 14 + rnd() * 40;
+    const geo = new THREE.BoxGeometry(w, h, w);
+    const uv = geo.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w / 6, uv.getY(k) * h / 6);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r);
+    mesh.rotation.y = rnd() * 3;
+    out.add(mesh);
+  }
+  return out;
+}
+
+function buildDecor() {
+  while (decor.children.length) {
+    const o = decor.children[0];
+    decor.remove(o);
+    o.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.material && n.material.map) n.material.map.dispose(); });
+  }
+  const line = theme.kinds.wall.line;
+  // A glowing rail along the top of the outer walls, and one at their foot.
+  const railMat = new THREE.MeshBasicMaterial({ color: line });
+  const A = ARENA;
+  for (const [w, d, x, z] of [[A * 2, 0.16, 0, -A + 0.08], [A * 2, 0.16, 0, A - 0.08], [0.16, A * 2, -A + 0.08, 0], [0.16, A * 2, A - 0.08, 0]]) {
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), railMat);
+    top.position.set(x, 9.02, z);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), railMat);
+    foot.position.set(x, 0.05, z);
+    decor.add(top, foot);
+  }
+  // Light masts in the corners, above the play area.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: sx * sz > 0 ? theme.lamps[0] : theme.lamps[1] }));
+    bulb.position.set(sx * (A + 1), 10.6, sz * (A + 1));
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 1.8, 6), new THREE.MeshBasicMaterial({ color: 0x0c0f18 }));
+    mast.position.set(sx * (A + 1), 9.6, sz * (A + 1));
+    decor.add(bulb, mast);
+  }
+  decor.add(floorDecal(`#${new THREE.Color(theme.glow).getHexString()}`));
+  decor.add(skyline(`#${new THREE.Color(theme.glow).getHexString()}`));
+}
+
+// Call once: sky, lights, fog and the containers for the level.
+// opts.low picks cheaper materials and no shadows (phones).
+export function initWorld(sc, opts = {}) {
+  scene = sc;
+  low = !!opts.low;
+  group = new THREE.Group();
+  decor = new THREE.Group();
+  scene.add(group, decor);
+  const add = (l) => { scene.add(l); lights.push({ light: l, base: l.intensity }); return l; };
+  hemi = add(new THREE.HemisphereLight(0x9db4ff, 0x241c3a, low ? 1.9 : 1.5));
+  sun = add(new THREE.DirectionalLight(0xffffff, low ? 1.7 : 2.4));
+  sun.position.set(24, 44, 16);
+  if (!low) {
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc2 = sun.shadow.camera;
+    sc2.left = -42; sc2.right = 42; sc2.top = 42; sc2.bottom = -42; sc2.near = 5; sc2.far = 110;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.04;
+  }
+  for (const x of [-20, 20]) for (const z of [-20, 20]) {
+    const l = add(new THREE.PointLight(0xffffff, 300, 46, 2));
+    l.position.set(x, 7.5, z);
+    lamps.push(l);
+  }
+  sky = new THREE.Mesh(new THREE.SphereGeometry(190, 32, 16), new THREE.ShaderMaterial({
+    vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uPlanet: { value: new THREE.Color() },
+      uFogCol: { value: new THREE.Color(0x1b2533) }, uPlanetDir: { value: new THREE.Vector3(-0.55, 0.32, -0.77) },
+      uTime: { value: 0 }, uDim: { value: 0 }, uFog: { value: 0 },
+    },
+  }));
+  sky.frustumCulled = false;
+  scene.add(sky);
+  lava = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2, ARENA * 2), new THREE.ShaderMaterial({
+    vertexShader: UV_VERT, fragmentShader: LAVA_FRAG, transparent: true, depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uAmount: { value: 0 } },
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  }));
+  lava.rotation.x = -Math.PI / 2;
+  lava.position.y = 0.03;
+  lava.visible = false;
+  scene.add(lava);
+  // Dust drifting in the air.
+  const n = low ? 120 : 260, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = (Math.random() * 2 - 1) * ARENA;
+    pos[i * 3 + 1] = 0.4 + Math.random() * 8;
+    pos[i * 3 + 2] = (Math.random() * 2 - 1) * ARENA;
+  }
+  const mg = new THREE.BufferGeometry();
+  mg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  motes = new THREE.Points(mg, new THREE.PointsMaterial({ size: 0.07, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  motes.frustumCulled = false;
+  scene.add(motes);
   scene.background = new THREE.Color(0x05070d);
-  scene.fog = new THREE.Fog(0x05070d, 40, 110);
+  scene.fog = new THREE.Fog(0x0a1026, 40, 110);
 }
 
 export function loadArena(i) {
-  for (const b of boxes) { group.remove(b.mesh); b.mesh.geometry.dispose(); }
+  for (const b of boxes) {
+    group.remove(b.mesh);
+    b.mesh.traverse((n) => { if (n.geometry) n.geometry.dispose(); });
+  }
   boxes.length = 0;
   arena.movers = [];
   arena.index = i;
   arena.name = ARENAS[i].name;
   arena.shift = 0;
+  theme = THEMES[i % THEMES.length];
   ARENAS[i].build();
+  // Dress the place to match.
+  arena.fogColor.set(theme.fog);
+  scene.fog.color.set(theme.fog);
+  hemi.color.set(theme.hemiSky); hemi.groundColor.set(theme.hemiGround);
+  sun.color.set(theme.sun);
+  lamps.forEach((l, k) => l.color.set(theme.lamps[(k === 0 || k === 3) ? 0 : 1]));
+  const u = sky.material.uniforms;
+  u.uTop.value.set(theme.skyTop); u.uHor.value.set(theme.skyHorizon); u.uPlanet.value.set(theme.planet);
+  motes.material.color.set(theme.glow);
+  buildDecor();
+}
+
+// Per-frame scenery animation.
+export function updateWorld(time, dt) {
+  sky.material.uniforms.uTime.value = time;
+  lava.material.uniforms.uTime.value = time;
+  const p = motes.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let y = p.getY(i) + dt * (0.12 + (i % 5) * 0.03);
+    if (y > 8.6) y = 0.3;
+    p.setY(i, y);
+    p.setX(i, p.getX(i) + Math.sin(time * 0.4 + i) * dt * 0.08);
+  }
+  p.needsUpdate = true;
+}
+
+// Event effects on the scenery: fog (0..1), blackout (0..1) and lava (0..1).
+export function setAtmosphere(fog, dark, lavaAmount) {
+  const u = sky.material.uniforms;
+  u.uFog.value = fog;
+  u.uDim.value = dark;
+  u.uFogCol.value.copy(scene.fog.color);
+  lava.visible = lavaAmount > 0.01;
+  lava.material.uniforms.uAmount.value = lavaAmount;
+  motes.material.opacity = 0.55 * (1 - fog);
 }
 
 // Moves every mover to `t` of the way (0 = home, 1 = shifted).

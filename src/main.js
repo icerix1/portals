@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { initWorld, loadArena, setShift, moverOffset, arena, lights, floorMat, ARENA_COUNT, boxes, rayBoxes, pointInBoxes, ARENA } from './world.js';
+import { initWorld, loadArena, updateWorld, setAtmosphere, setShift, moverOffset, arena, lights, ARENA_COUNT, boxes, rayBoxes, pointInBoxes, ARENA } from './world.js';
 import { PortalPair, PortalRenderer, LINKED, ALL_PORTALS, tracePortals, PW, PH, PLAYER_COLORS, BOT_COLORS } from './portals.js';
 import { Bot, DIFFICULTY, STYLES, makeFighter, animateFighter, holdWeapon, rayFighter, BODY_Y } from './bot.js';
 import { WEAPONS, MELEE, weaponIndex, buildWeapon, buildFists, newInventory } from './weapons.js';
@@ -28,11 +28,18 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 document.body.classList.toggle('touch', isTouch);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 1.5));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+// Shadows on computers only. The map is refreshed once per frame (see step),
+// not once per portal view.
+renderer.shadowMap.enabled = !isTouch;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(save.fov, 1, 0.02, 250);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-initWorld(scene);
+initWorld(scene, { low: isTouch });
 loadArena(0);
 const myPortals = new PortalPair(scene, PLAYER_COLORS);
 const botPortals = new PortalPair(scene, BOT_COLORS);
@@ -79,6 +86,8 @@ const avatar = makeFighter(save.suit, save.glow);
 holdWeapon(avatar, buildWeapon('rifle'));
 avatar.visible = false;
 scene.add(avatar);
+const castShadows = (o) => o.traverse((n) => { if (n.isMesh) n.castShadow = true; });
+castShadows(avatar);
 function paintAvatar() {
   const u = avatar.userData;
   u.body.color.set(save.suit);
@@ -86,6 +95,7 @@ function paintAvatar() {
   u.glow.color.set(save.glow);
   u.trim.color.set(save.glow);
   fists.material.color.set(save.glow);
+  fists.arm.color.set(save.suit);
 }
 
 // First-person weapons: one model per weapon, only the one in hand is shown.
@@ -98,7 +108,7 @@ const views = WEAPONS.map((w) => {
 });
 camera.add(gun);
 // The fists live in the same group as the guns, so they share its sway.
-const fists = buildFists(save.glow);
+const fists = buildFists(save.glow, save.suit);
 fists.group.visible = false;
 gun.add(fists.group);
 const muzzle = new THREE.PointLight(0xffffff, 0, 12, 2);
@@ -318,6 +328,7 @@ const bot = new Bot({
   damagePlayer: hurtPlayer,
 });
 bot.mesh.visible = false;
+castShadows(bot.mesh);
 const botHit = (o, d, t) => (bot.alive ? rayFighter(o, d, t, bot.pos) : null);
 
 // ---------- HUD ----------
@@ -370,7 +381,6 @@ function updateHud() {
   $('st-gun').classList.toggle('on', !game.fists);
   $('st-fist').classList.toggle('on', game.fists);
   $('st-gun-name').textContent = w.name;
-  if (isTouch && $('b-melee').textContent !== (game.fists ? 'Gun' : 'Fist')) $('b-melee').textContent = game.fists ? 'Gun' : 'Fist';
   for (let i = 0; i < WEAPONS.length; i++) {
     const el = $(`slot${i}`);
     el.classList.toggle('own', game.owned[i]);
@@ -468,7 +478,7 @@ const EVENTS = [
   { id: 'bolts', name: 'Lightning', hint: 'Stay out of the rings', dur: 11 },
 ];
 const ev = { next: 0, warn: 0, active: null, pending: null, last: null, t: 0, tick: 0, fog: 0, dark: 0, lava: 0 };
-const FOG_CLEAR = new THREE.Color(0x05070d), FOG_THICK = new THREE.Color(0x1b2533);
+const FOG_THICK = new THREE.Color(0x1b2533);
 function applyEvent(e) {
   const id = e ? e.id : null;
   env.invert = id === 'invert';
@@ -543,14 +553,13 @@ function updateEvents(dt) {
   ev.fog += (want - ev.fog) * (1 - Math.exp(-2.5 * dt));
   scene.fog.near = 40 - 39 * ev.fog;
   scene.fog.far = 110 - 92 * ev.fog;
-  scene.fog.color.copy(FOG_CLEAR).lerp(FOG_THICK, ev.fog);
-  scene.background.copy(scene.fog.color);
+  scene.fog.color.copy(arena.fogColor).lerp(FOG_THICK, ev.fog);
   // So do the blackout (every light dims) and the glow of a lava floor.
   const kf = 1 - Math.exp(-3 * dt);
   ev.dark += ((ev.active && ev.active.id === 'dark' ? 1 : 0) - ev.dark) * kf;
   for (const l of lights) l.light.intensity = l.base * (1 - 0.92 * ev.dark);
   ev.lava += ((ev.active && ev.active.id === 'lava' ? 1 : 0) - ev.lava) * kf;
-  floorMat.emissive.setRGB(0.95 * ev.lava, 0.2 * ev.lava, 0.02 * ev.lava);
+  setAtmosphere(ev.fog, ev.dark, ev.lava);
   updateStrikes(dt);
   if (!save.events || game.state !== 'playing' || game.phase !== 'fight') return;
   if (ev.active) {
@@ -1067,7 +1076,6 @@ if (isTouch) {
       } else if (act === 'p0') placePortal(0);
       else if (act === 'p1') placePortal(1);
       else if (act === 'reload') reload();
-      else if (act === 'melee') toggleFists();
       else if (act === 'swap') cycleWeapon(1);
       else if (act === 'pause') pauseGame();
       else if (t.clientX < window.innerWidth / 2 && !stick.active) {
@@ -1231,8 +1239,13 @@ function poseGun(dt) {
   // Fists: the hand that is punching shoots forward and comes back.
   player.punchT = Math.max(0, player.punchT - dt);
   const jab = bump(1 - player.punchT / 0.24);
-  fists.right.position.set(0.02, -0.01, 0.06 - (player.punchHand === 0 ? jab * 0.42 : 0));
-  fists.left.position.set(-0.36 + (player.punchHand === 1 ? jab * 0.1 : 0), -0.01, 0.06 - (player.punchHand === 1 ? jab * 0.42 : 0));
+  for (const [hand, n] of [[fists.right, 0], [fists.left, 1]]) {
+    const side = hand.userData.side, j = player.punchHand === n ? jab : 0;
+    // Guard pose: hands up and turned inwards. The punching one drives forward and to the middle.
+    // The forearms come up from below the screen, so the hands tilt back.
+    hand.position.set(-0.17 + side * 0.2 - side * j * 0.13, 0.02 + j * 0.05, -0.16 - j * 0.42);
+    hand.rotation.set(0.75 - j * 0.6, side * -0.22 + side * j * 0.2, side * -0.25);
+  }
   const swap = smooth(game.swapT / 0.3);
   const speed = Math.hypot(player.vel.x, player.vel.z);
   const bob = player.onGround ? Math.sin(player.stride * 2.9) * Math.min(1, speed / 7) : 0;
@@ -1286,9 +1299,8 @@ function fire() {
     // A half-loaded shotgun can still be fired; that ends the reload.
     if (rl.type === 'shell' && game.ammo[i] > 0 && rl.phase !== 'start') rl.on = false; else return;
   }
+  // Holding the trigger keeps every weapon firing, each at its own pace.
   if (game.fireCd > 0) return;
-  if (!w.auto && game.triggerHeld) return;
-  game.triggerHeld = true;
   if (game.ammo[i] <= 0) {
     if (game.reserve[i] > 0) reload();
     else { sfx.empty(); game.fireCd = 0.3; if (i !== 0) { toast(`${w.name} is empty`); setWeapon(0); } }
@@ -1431,8 +1443,8 @@ function ejectPlayer() {
 // Pressing a portal's own button while it is open closes it (`toggle`).
 // The alternate button always places or moves the next one.
 function placePortal(index, toggle = true) {
-  if (game.portalCd > 0 || game.phase !== 'fight') return;
-  game.portalCd = 0.2;
+  if (game.phase !== 'fight') return;
+  // Closing never waits, so both can be shut one right after the other.
   if (toggle && myPortals.list[index].active) {
     if (player.inPortal && player.inPortal.pair === myPortals) ejectPlayer();
     myPortals.close(index);
@@ -1441,6 +1453,8 @@ function placePortal(index, toggle = true) {
     toast(`Portal ${index + 1} closed`, 0.8);
     return;
   }
+  if (game.portalCd > 0) return;
+  game.portalCd = 0.15;
   camera.updateMatrixWorld();
   const { origin, dir } = aim();
   if (player.inPortal && player.inPortal.pair === myPortals) ejectPlayer();
@@ -1648,6 +1662,8 @@ function step(dt) {
   // main view of the replay.
   const bodyHere = !inGame || (inReplay && !(replay.done && replay.data && replay.data.victim === 'player'));
   if (inReplay) bot.mesh.visible = !(replay.done && replay.data && replay.data.victim === 'bot');
+  updateWorld(game.time, dt);
+  renderer.shadowMap.needsUpdate = true;
   portalRenderer.update(game.time);
   portalRenderer.render(renderer, scene, camera,
     () => { avatar.visible = inReplay ? bodyHere : true; gun.visible = false; },

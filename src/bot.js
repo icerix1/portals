@@ -43,11 +43,14 @@ export function rayFighter(o, d, maxT, pos) {
   return best;
 }
 
-// Round, cute fighter shared by the bot and the player's own body (lobby,
-// portal views, replay): a ball with big eyes, tiny arms and tiny legs.
+// The fighters: a round little creature with long ears, huge sparkly eyes, a
+// cat smile, a scarf and a puff of a tail. The player's has soft bunny ears
+// and a glowing sprout on its head; the bot is the grumpy cousin, with
+// pointed ears, a fang and a spiky tail.
 // Local -Z is forward. userData.body / glow / trim are the materials to
 // recolour; userData.mount is where the held weapon hangs.
 export function makeFighter(bodyColor, glowColor, mood = 'happy') {
+  const grumpy = mood === 'grumpy';
   const g = new THREE.Group();
   const body = new THREE.MeshLambertMaterial({ color: bodyColor, emissive: glowColor, emissiveIntensity: 0.08 });
   const trim = new THREE.MeshLambertMaterial({ color: glowColor });
@@ -57,7 +60,7 @@ export function makeFighter(bodyColor, glowColor, mood = 'happy') {
   const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const pink = new THREE.MeshBasicMaterial({ color: 0xff9bb8 });
   const ball = (r, x, y, z, m, sx = 1, sy = 1, sz = 1, parent = g) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 16), m);
     mesh.position.set(x, y, z);
     mesh.scale.set(sx, sy, sz);
     parent.add(mesh);
@@ -67,43 +70,92 @@ export function makeFighter(bodyColor, glowColor, mood = 'happy') {
   const torso = new THREE.Group();
   g.add(torso);
   ball(0.56, 0, -0.12, 0, body, 1, 0.95, 0.97, torso);
-  ball(0.36, 0, -0.26, -0.3, cream, 1, 0.9, 0.62, torso); // tummy
+  ball(0.34, 0, -0.33, -0.3, cream, 1, 0.8, 0.6, torso); // tummy
+  // Face
   const eyes = [];
   for (const sx of [-1, 1]) {
     const eye = new THREE.Group();
-    eye.position.set(sx * 0.2, -0.02, -0.49);
-    eye.rotation.y = sx * -0.36;
+    eye.position.set(sx * 0.21, 0.02, -0.485);
+    eye.rotation.y = sx * -0.38;
     torso.add(eye);
-    ball(0.105, 0, 0, 0, ink, 1, 1.4, 0.55, eye);
-    ball(0.04, sx * -0.03, 0.06, -0.05, white, 1, 1, 0.6, eye); // sparkle
-    ball(0.02, sx * 0.035, -0.06, -0.05, white, 1, 1, 0.6, eye);
+    ball(0.125, 0, 0, 0, ink, 1, 1.32, 0.5, eye);
+    ball(0.052, sx * -0.035, 0.07, -0.05, white, 1, 1, 0.5, eye); // big sparkle
+    ball(0.024, sx * 0.045, -0.07, -0.055, white, 1, 1, 0.5, eye); // small sparkle
+    ball(0.016, sx * -0.05, -0.1, -0.055, white, 1, 1, 0.5, eye);
     eyes.push(eye);
-    ball(0.075, sx * 0.36, -0.2, -0.4, pink, 1, 0.62, 0.4, torso).rotation.y = sx * -0.7; // blush
-    if (mood === 'grumpy') {
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.04), ink);
-      brow.position.set(sx * 0.2, 0.15, -0.52);
-      brow.rotation.set(0, sx * -0.36, sx * 0.45);
+    ball(0.085, sx * 0.37, -0.17, -0.39, pink, 1, 0.6, 0.35, torso).rotation.y = sx * -0.75; // blush
+    if (grumpy) {
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.04), ink);
+      brow.position.set(sx * 0.2, 0.2, -0.5);
+      brow.rotation.set(0, sx * -0.38, sx * 0.5);
       torso.add(brow);
     }
   }
-  ball(0.035, 0, -0.17, -0.545, ink, mood === 'grumpy' ? 1.6 : 1.1, mood === 'grumpy' ? 0.45 : 0.8, 0.5, torso); // mouth
-  if (mood === 'grumpy') {
-    for (const sx of [-1, 1]) { // little horns
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 10), trim);
-      horn.position.set(sx * 0.24, 0.44, 0);
-      horn.rotation.z = sx * -0.45;
-      torso.add(horn);
-    }
-  } else {
-    // antenna with a glowing bobble
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 6), ink);
-    stalk.position.set(0, 0.5, 0.02);
-    torso.add(stalk);
-    ball(0.075, 0, 0.65, 0.02, glow, 1, 1, 1, torso);
+  ball(0.022, 0, -0.105, -0.555, pink, 1.2, 0.8, 0.6, torso); // nose
+  // Mouth: two little arcs side by side make a cat smile; flipped, a pout.
+  for (const sx of [-1, 1]) {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.011, 6, 14, Math.PI), ink);
+    arc.position.set(sx * 0.036, grumpy ? -0.2 : -0.145, -0.548);
+    arc.rotation.z = grumpy ? 0 : Math.PI;
+    torso.add(arc);
   }
-  // A small jetpack on the back.
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.16), trim);
-  pack.position.set(0, -0.08, 0.56);
+  if (grumpy) {
+    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.06, 6), white);
+    fang.position.set(0.07, -0.19, -0.54);
+    fang.rotation.x = Math.PI;
+    torso.add(fang);
+  }
+  // Ears, on pivots so they can flop about.
+  const ears = [];
+  for (const sx of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * 0.22, 0.34, 0.03);
+    pivot.rotation.z = sx * (grumpy ? -0.5 : -0.24);
+    torso.add(pivot);
+    if (grumpy) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.4, 12), body);
+      ear.position.y = 0.2;
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.26, 10), ink);
+      inner.position.set(0, 0.17, -0.065);
+      pivot.add(ear, inner);
+    } else {
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.36, 6, 12), body);
+      ear.position.y = 0.26;
+      const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.28, 4, 10), pink);
+      inner.position.set(0, 0.26, -0.062);
+      pivot.add(ear, inner);
+    }
+    ears.push(pivot);
+  }
+  if (!grumpy) {
+    // a glowing sprout between the ears
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.16, 6), ink);
+    stalk.position.set(0, 0.47, 0.02);
+    torso.add(stalk);
+    ball(0.06, -0.055, 0.58, 0.02, glow, 1.3, 0.55, 0.8, torso).rotation.z = 0.5;
+    ball(0.06, 0.055, 0.58, 0.02, glow, 1.3, 0.55, 0.8, torso).rotation.z = -0.5;
+  }
+  // Scarf, with a knot and two tails hanging to one side.
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.485, 0.075, 8, 28), trim);
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = -0.36;
+  torso.add(scarf);
+  ball(0.09, 0.3, -0.38, -0.4, trim, 1, 1, 1, torso);
+  for (const [dx, rz] of [[0.02, 0.25], [0.11, -0.2]]) {
+    const end = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.035), trim);
+    end.position.set(0.3 + dx, -0.52, -0.42);
+    end.rotation.z = rz;
+    torso.add(end);
+  }
+  // Tail, and a small jetpack on the back.
+  const tail = grumpy
+    ? new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 8), trim)
+    : new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), cream);
+  tail.position.set(0, -0.42, 0.55);
+  if (grumpy) tail.rotation.x = -1.9;
+  torso.add(tail);
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.14), trim);
+  pack.position.set(0, -0.02, 0.55);
   torso.add(pack);
   // Legs and arms hang from pivots so they can swing.
   const limb = (x, y, z, len, handR, footShape) => {
@@ -114,21 +166,21 @@ export function makeFighter(bodyColor, glowColor, mood = 'happy') {
     seg.position.y = -len / 2;
     pivot.add(seg);
     if (footShape) ball(handR, 0, -len - 0.03, -0.05, trim, 1, 0.68, 1.4, pivot);
-    else ball(handR, 0, -len - 0.04, 0, trim, 1, 1, 1, pivot);
+    else ball(handR, 0, -len - 0.04, 0, cream, 1, 1, 1, pivot);
     return pivot;
   };
   const legs = [limb(-0.2, -0.55, 0, 0.16, 0.14, true), limb(0.2, -0.55, 0, 0.16, 0.14, true)];
-  const arms = [limb(-0.5, -0.06, -0.02, 0.15, 0.1, false), limb(0.5, -0.06, -0.02, 0.15, 0.1, false)];
+  const arms = [limb(-0.5, -0.06, -0.02, 0.15, 0.105, false), limb(0.5, -0.06, -0.02, 0.15, 0.105, false)];
   arms[0].rotation.z = -0.5;
   arms[1].rotation.set(-1.25, 0, 0.35); // the right arm reaches forward to hold the weapon
   const mount = new THREE.Group();
   mount.position.set(0.47, -0.2, -0.36);
   mount.scale.setScalar(0.85);
   g.add(mount);
-  g.userData = { body, glow, trim, mount, legs, arms, eyes, torso };
+  g.userData = { body, glow, trim, mount, legs, arms, eyes, ears, tail, torso, grumpy };
   return g;
 }
-// Idle breathing and blinking, plus swinging limbs while moving.
+// Idle breathing and blinking, floppy ears, and swinging limbs while moving.
 // `stride` advances with distance walked; `moving` is 0..1.
 export function animateFighter(f, time, stride = 0, moving = 0) {
   const u = f.userData;
@@ -141,6 +193,12 @@ export function animateFighter(f, time, stride = 0, moving = 0) {
   u.torso.position.y = Math.abs(Math.sin(stride)) * 0.05 * moving;
   const blink = (time % 3.3) < 0.13 ? 0.12 : 1;
   for (const e of u.eyes) e.scale.y = blink;
+  // Ears trail behind when running and twitch now and then when still.
+  const twitch = Math.max(0, Math.sin(time * 1.3)) ** 12 * 0.25;
+  u.ears[0].rotation.x = 0.5 * moving + Math.sin(stride * 2) * 0.12 * moving + twitch;
+  u.ears[1].rotation.x = 0.5 * moving + Math.sin(stride * 2 + 1) * 0.12 * moving + Math.sin(time * 0.9) * 0.04;
+  if (!u.grumpy) u.tail.scale.setScalar(1 + Math.sin(time * 6) * 0.06);
+  else u.tail.rotation.z = Math.sin(time * 5) * 0.3;
 }
 // Puts a weapon model in the fighter's hands (replacing the previous one).
 export function holdWeapon(fighter, model) {

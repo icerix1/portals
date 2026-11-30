@@ -483,7 +483,6 @@ body.touch #replay .tag-box { left: max(14px, env(safe-area-inset-left)); font-s
 }
 
 /* Additions: melee button, jetpack and buffs on a phone, wider option rows */
-#b-melee { right: calc(max(18px, env(safe-area-inset-right)) + 164px); bottom: 62px; border-color: #7dffd8; }
 body.touch #jet { width: 120px; margin-top: 3px; }
 body.touch #jet span { display: none; }
 body.touch #buffs { font-size: 10px; }
@@ -502,4 +501,4 @@ body.touch #stance kbd { display: none; }
 body.touch #stance .st { min-width: 66px; padding: 3px 8px; }
 body.touch #stance .st b { font-size: 12px; }
 body.touch #stance .st i { font-size: 8px; }
-#b-melee { border-color: var(--ink); }
+body.touch #stance .st { border: 1px solid var(--faint); border-bottom-width: 3px; }

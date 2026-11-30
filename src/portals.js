@@ -37,6 +37,7 @@ void main() {
   }
   col = mix(col, uColor * 1.7, edge);
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
