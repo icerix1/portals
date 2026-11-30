@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { rayBoxes, pointInBoxes } from './world.js';
 
-export const PW = 2.0; // ancho del portal
-export const PH = 2.9; // alto del portal
+export const PW = 2.0; // portal width
+export const PH = 2.9; // portal height
 export const PORTAL_COLORS = [0xc04bff, 0x7dff4b];
 
 const VERT = /* glsl */`
@@ -12,7 +12,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-// Vista principal: muestra lo que ve la cámara virtual, proyectado en pantalla.
+// Main view: shows what the virtual camera sees, projected in screen space.
 const FRAG = /* glsl */`
 uniform sampler2D tMap;
 uniform vec2 uRes;
@@ -39,7 +39,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-// Vista anidada (un portal visto a través de otro): remolino de energía.
+// Nested view (a portal seen through another one): energy swirl.
 const FRAG_NESTED = /* glsl */`
 uniform vec3 uColor;
 uniform float uTime;
@@ -63,8 +63,8 @@ class Portal {
     this.normal = new THREE.Vector3(0, 0, 1);
     this.box = null;
     this.inv = new THREE.Matrix4();
-    this.toOther = new THREE.Matrix4(); // transforma puntos de este portal al otro
-    this.rotOther = new THREE.Matrix4(); // solo la rotación
+    this.toOther = new THREE.Matrix4(); // maps points from this portal to the other
+    this.rotOther = new THREE.Matrix4(); // rotation only
     this.color = new THREE.Color(PORTAL_COLORS[index]);
     this.rt = new THREE.WebGLRenderTarget(4, 4);
 
@@ -103,7 +103,7 @@ class Portal {
     this.obj.visible = true;
   }
 
-  // Coordenadas locales: x lateral, y vertical, z distancia al plano (positivo = delante).
+  // Local coordinates: x sideways, y up, z distance to the plane (positive = in front).
   local(p, out) {
     return out.copy(p).applyMatrix4(this.inv);
   }
@@ -148,16 +148,16 @@ export class Portals {
     this._relink();
   }
 
-  // Intenta colocar el portal `index` donde impacta el rayo. Devuelve { ok, reason }.
+  // Tries to place portal `index` where the ray hits. Returns { ok, reason }.
   tryPlace(index, origin, dir) {
     const hit = rayBoxes(origin, dir, 300);
-    if (!hit) return { ok: false, reason: 'Sin superficie' };
+    if (!hit) return { ok: false, reason: 'No surface' };
     const point = origin.clone().addScaledVector(dir, hit.t);
-    if (hit.axis === 1) return { ok: false, reason: 'Solo en paredes', point };
+    if (hit.axis === 1) return { ok: false, reason: 'Walls only', point };
     const b = hit.box, n = hit.normal;
     const ta = hit.axis === 0 ? 'z' : 'x', na = hit.axis === 0 ? 'x' : 'z';
     if (b.max[ta] - b.min[ta] < PW + 0.1 || b.max.y - b.min.y < PH + 0.05) {
-      return { ok: false, reason: 'Superficie muy chica', point };
+      return { ok: false, reason: 'Surface too small', point };
     }
     const clamp = THREE.MathUtils.clamp;
     const tc = clamp(point[ta], b.min[ta] + PW / 2 + 0.05, b.max[ta] - PW / 2 - 0.05);
@@ -165,7 +165,7 @@ export class Portals {
     const center = new THREE.Vector3();
     center[na] = hit.sign > 0 ? b.max[na] : b.min[na];
     center[ta] = tc;
-    // Si queda cerca del suelo, lo apoya en el suelo para poder entrar caminando.
+    // Near the ground, snap it to the ground so it can be walked into.
     const probe = center.clone().addScaledVector(n, 0.5);
     probe.y = cy - PH / 2 + 0.3;
     const down = rayBoxes(probe, new THREE.Vector3(0, -1, 0), 3);
@@ -175,19 +175,19 @@ export class Portals {
       if (gap < 1.3) cy = Math.min(ground + 0.02 + PH / 2, b.max.y - PH / 2 - 0.02);
     }
     center.y = cy;
-    // La abertura no puede quedar tapada por otra caja.
+    // The opening must not be covered by another box.
     const right = new THREE.Vector3(0, 1, 0).cross(n);
     for (const [sx, sy] of [[0, 0], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) {
       const s = center.clone().addScaledVector(n, 0.15)
         .addScaledVector(right, sx * PW / 2);
       s.y += sy * PH / 2;
-      if (pointInBoxes(s)) return { ok: false, reason: 'Superficie obstruida', point };
+      if (pointInBoxes(s)) return { ok: false, reason: 'Surface blocked', point };
     }
     const o = this.list[1 - index];
     if (o.active && o.normal.dot(n) > 0.9) {
       const dlt = center.clone().sub(o.center);
       if (Math.abs(dlt.dot(n)) < 0.3 && Math.abs(dlt[ta]) < PW && Math.abs(dlt.y) < PH) {
-        return { ok: false, reason: 'Se superpone con el otro portal', point };
+        return { ok: false, reason: 'Overlaps the other portal', point };
       }
     }
     this.list[index].place(center, n, b);
@@ -196,10 +196,11 @@ export class Portals {
     return { ok: true, point: center };
   }
 
-  resize(w, h) {
+  // w,h: portal texture size; sw,sh: screen drawing-buffer size.
+  resize(w, h, sw = w, sh = h) {
     for (const p of this.list) {
       p.rt.setSize(w, h);
-      p.uniforms.uRes.value.set(w, h);
+      p.uniforms.uRes.value.set(sw, sh);
     }
   }
 
@@ -207,7 +208,7 @@ export class Portals {
     for (const p of this.list) p.uniforms.uTime.value = time;
   }
 
-  // Renderiza la vista de cada portal a su textura. Llamar antes del render principal.
+  // Renders each portal's view into its texture. Call before the main render.
   render(renderer, scene, camera, onBegin, onEnd) {
     if (!this.linked) return;
     camera.updateMatrixWorld();
@@ -227,7 +228,7 @@ export class Portals {
       vcam.matrix.multiplyMatrices(p.toOther, camera.matrixWorld);
       vcam.matrixWorld.copy(vcam.matrix);
       vcam.matrixWorldInverse.copy(vcam.matrix).invert();
-      // Recorta todo lo que queda detrás del portal de salida.
+      // Clip everything behind the exit portal.
       this.plane.setFromNormalAndCoplanarPoint(d.normal, d.center);
       renderer.clippingPlanes = [this.plane];
       renderer.setRenderTarget(p.rt);

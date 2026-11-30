@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
-// Mitad del lado de la arena (zona jugable: -ARENA..ARENA en X y Z).
+// Half the arena side (playable area: -ARENA..ARENA on X and Z).
 export const ARENA = 28;
 
-// Todas las colisiones del nivel son cajas alineadas a los ejes.
+// All level collision is axis-aligned boxes.
 // { min, max, mesh, floor }
 export const boxes = [];
 
@@ -45,7 +45,7 @@ function material(kind) {
 function addBox(scene, x0, y0, z0, x1, y1, z1, kind, extra = {}) {
   const w = x1 - x0, h = y1 - y0, d = z1 - z0;
   const geo = new THREE.BoxGeometry(w, h, d);
-  // Escala las UV para que la baldosa mida 2 m en cualquier cara.
+  // Scale UVs so a tile is 2 m on every face.
   const uv = geo.attributes.uv;
   const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   for (let f = 0; f < 6; f++) {
@@ -70,7 +70,7 @@ function addBox(scene, x0, y0, z0, x1, y1, z1, kind, extra = {}) {
 export const SPAWNS = [
   [0, -25], [0, 25], [-25, 0], [25, 0], [-24, 24], [24, -24],
 ];
-// Suministros fijos (sobre las plataformas altas, solo accesibles con portales).
+// Fixed supplies (on the high platforms, reachable only with portals).
 export const SUPPLY_POINTS = [
   [24, 4.0, 24], [-24, 4.0, -24], [0, 1.8, 0],
 ];
@@ -78,30 +78,30 @@ export const SUPPLY_POINTS = [
 export function buildWorld(scene) {
   const A = ARENA, T = 2, H = 9;
   addBox(scene, -A - T, -1, -A - T, A + T, 0, A + T, 'floor', { floor: true });
-  // Muros exteriores
+  // Outer walls
   addBox(scene, -A - T, 0, -A - T, A + T, H, -A, 'wall');
   addBox(scene, -A - T, 0, A, A + T, H, A + T, 'wall');
   addBox(scene, -A - T, 0, -A, -A, H, A, 'wall');
   addBox(scene, A, 0, -A, A + T, H, A, 'wall');
-  // Pilares centrales
+  // Central pillars
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     addBox(scene, sx * 9 - 1.5, 0, sz * 9 - 1.5, sx * 9 + 1.5, 5, sz * 9 + 1.5, 'block');
   }
-  // Muros largos
+  // Long walls
   addBox(scene, -21, 0, -15, -10, 4.5, -14, 'block');
   addBox(scene, 10, 0, 14, 21, 4.5, 15, 'block');
   addBox(scene, -15, 0, 8, -14, 4.5, 19, 'block');
   addBox(scene, 14, 0, -19, 15, 4.5, -8, 'block');
-  // Coberturas bajas (se saltan, no admiten portales)
+  // Low cover (jumpable, too short for portals)
   const covers = [[0, -15], [0, 15], [-17, 0], [17, 0], [-6, 20], [6, -20], [20, 6], [-20, -6]];
   for (const [x, z] of covers) addBox(scene, x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
-  // Plataforma central baja
+  // Low central platform
   addBox(scene, -3, 0, -3, 3, 1, 3, 'deck');
-  // Plataformas altas en dos esquinas
+  // High platforms in two corners
   addBox(scene, 20, 0, 20, A, 3.2, A, 'deck');
   addBox(scene, -A, 0, -A, -20, 3.2, -20, 'deck');
 
-  // Luces
+  // Lights
   scene.add(new THREE.HemisphereLight(0x8fa8ff, 0x2a2238, 1.9));
   const sun = new THREE.DirectionalLight(0xffffff, 1.7);
   sun.position.set(12, 30, 8);
@@ -118,8 +118,8 @@ export function buildWorld(scene) {
 
 const _n = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
 
-// Rayo contra todas las cajas. Devuelve { t, box, axis, sign, normal } o null.
-// Las cajas que contienen el origen se ignoran.
+// Ray against all boxes. Returns { t, box, axis, sign, normal } or null.
+// Boxes containing the origin are ignored.
 export function rayBoxes(o, d, maxT, skipFloor = false) {
   let best = null;
   const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z];

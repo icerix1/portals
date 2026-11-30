@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Brecha — shooter de portales</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#05070d">
+  <title>Breach — portal shooter</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -17,42 +20,60 @@
     <div id="hurt"></div>
     <div id="msg"></div>
     <div class="panel top-left">
-      <div>Oleada <b id="wave">–</b></div>
-      <div>Enemigos <b id="left">0</b></div>
+      <div>Wave <b id="wave">–</b></div>
+      <div>Enemies <b id="left">0</b></div>
     </div>
-    <div class="panel top-right">Puntaje <b id="score">0</b></div>
+    <div class="panel top-right">Score <b id="score">0</b></div>
     <div class="panel bottom-left">
       <div class="hp"><div id="hp-fill"></div></div>
-      <div>Vida <b id="hp-num">100</b></div>
+      <div>Health <b id="hp-num">100</b></div>
     </div>
     <div class="panel bottom-right">
-      <div id="weapon">Fusil de pulsos</div>
+      <div id="weapon">Pulse rifle</div>
       <div><b id="ammo">30 / ∞</b></div>
       <div class="dots"><span id="p0" class="dot">Q</span><span id="p1" class="dot">E</span></div>
+    </div>
+
+    <div id="touch">
+      <div id="stick" class="hidden"><div id="knob"></div></div>
+      <div class="tbtn" id="b-pause" data-act="pause">II</div>
+      <div class="tbtn" id="b-swap" data-act="swap">Swap</div>
+      <div class="tbtn" id="b-reload" data-act="reload">Reload</div>
+      <div class="tbtn" id="b-p0" data-act="p0">P1</div>
+      <div class="tbtn" id="b-p1" data-act="p1">P2</div>
+      <div class="tbtn" id="b-jump" data-act="jump">Jump</div>
+      <div class="tbtn" id="b-fire" data-act="fire">Fire</div>
     </div>
   </div>
 
   <div id="menu" class="overlay">
-    <h1>BRECHA</h1>
-    <p class="sub">Shooter de arena con portales</p>
-    <ul>
-      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> moverse · <kbd>Espacio</kbd> saltar · <kbd>Shift</kbd> correr</li>
-      <li><kbd>Clic izq.</kbd> disparar · <kbd>R</kbd> recargar · <kbd>1</kbd><kbd>2</kbd> o rueda: cambiar arma</li>
-      <li><kbd>Q</kbd> y <kbd>E</kbd> colocan los dos portales (o <kbd>Clic der.</kbd> alterna) · <kbd>F</kbd> los cierra</li>
-      <li>Vos, tus balas y los enemigos atraviesan los portales. Las bajas a través de un portal valen ×1,5.</li>
+    <h1>BREACH</h1>
+    <p class="sub">Arena shooter with portals</p>
+    <ul class="desktop-only">
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint</li>
+      <li><kbd>Left click</kbd> shoot · <kbd>R</kbd> reload · <kbd>1</kbd><kbd>2</kbd> or wheel: switch weapon</li>
+      <li><kbd>Q</kbd> and <kbd>E</kbd> place the two portals (or <kbd>Right click</kbd> alternates) · <kbd>F</kbd> closes them</li>
+      <li>You, your bullets and the enemies all travel through portals. Kills through a portal score ×1.5.</li>
     </ul>
-    <button id="start">Jugar</button>
+    <ul class="touch-only">
+      <li>Drag the left side to move · drag the right side to look</li>
+      <li><b>Fire</b> shoots (drag it to aim while firing) · <b>P1</b> and <b>P2</b> place the two portals</li>
+      <li>You, your bullets and the enemies all travel through portals. Kills through a portal score ×1.5.</li>
+      <li class="rotate">Rotate your phone to landscape.</li>
+    </ul>
+    <button id="start">Play</button>
   </div>
 
   <div id="pause" class="overlay hidden">
-    <h2>Pausa</h2>
-    <p>Hacé clic para continuar</p>
+    <h2>Paused</h2>
+    <p class="desktop-only">Click to resume</p>
+    <p class="touch-only">Tap to resume</p>
   </div>
 
   <div id="over" class="overlay hidden">
-    <h2>Caíste</h2>
+    <h2>You fell</h2>
     <p id="final"></p>
-    <button id="retry">Reintentar</button>
+    <button id="retry">Retry</button>
   </div>
 
   <script type="module" src="src/main.js"></script>

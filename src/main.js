@@ -9,7 +9,9 @@ const canvas = $('game');
 
 // ---------- Render ----------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+document.body.classList.toggle('touch', isTouch);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 1.5));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(78, 1, 0.02, 250);
 camera.rotation.order = 'YXZ';
@@ -22,12 +24,14 @@ function resize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   const s = renderer.getDrawingBufferSize(new THREE.Vector2());
-  portals.resize(s.x, s.y);
+  // Portal views render at lower resolution on phones.
+  const k = isTouch ? 0.6 : 1;
+  portals.resize(Math.round(s.x * k), Math.round(s.y * k), s.x, s.y);
 }
 window.addEventListener('resize', resize);
 resize();
 
-// ---------- Jugador ----------
+// ---------- Player ----------
 const HX = 0.35, HY = 0.85, EYE = 0.7;
 const HALF = { x: HX, y: HY, z: HX };
 const player = {
@@ -36,8 +40,8 @@ const player = {
 };
 
 const WEAPONS = [
-  { name: 'Fusil de pulsos', mag: 30, rate: 0.095, dmg: 13, pellets: 1, spread: 0.012, reload: 1.3, auto: true, reserve: Infinity, color: 0x9fe8ff, snd: 'rifle' },
-  { name: 'Escopeta', mag: 6, rate: 0.75, dmg: 11, pellets: 9, spread: 0.075, reload: 1.8, auto: false, reserve: 18, color: 0xffc66b, snd: 'shotgun' },
+  { name: 'Pulse rifle', mag: 30, rate: 0.095, dmg: 13, pellets: 1, spread: 0.012, reload: 1.3, auto: true, reserve: Infinity, color: 0x9fe8ff, snd: 'rifle' },
+  { name: 'Shotgun', mag: 6, rate: 0.75, dmg: 11, pellets: 9, spread: 0.075, reload: 1.8, auto: false, reserve: 18, color: 0xffc66b, snd: 'shotgun' },
 ];
 const game = {
   state: 'menu', // menu | playing | paused | dead
@@ -46,9 +50,9 @@ const game = {
   firing: false, triggerHeld: false, nextPortal: 0, portalCd: 0, kick: 0,
   msgTimer: 0, hurt: 0, best: 0,
 };
-try { game.best = Number(localStorage.getItem('brecha-best')) || 0; } catch { /* sin almacenamiento */ }
+try { game.best = Number(localStorage.getItem('breach-best')) || 0; } catch { /* storage unavailable */ }
 
-// Avatar: solo se ve a través de los portales.
+// Avatar: only visible through portals.
 const avatar = new THREE.Group();
 {
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 1.0, 4, 10),
@@ -61,7 +65,7 @@ const avatar = new THREE.Group();
   scene.add(avatar);
 }
 
-// Arma en primera persona.
+// First-person weapon.
 const gun = new THREE.Group();
 const gunMats = WEAPONS.map((w) => new THREE.MeshLambertMaterial({ color: 0x2a3142, emissive: w.color, emissiveIntensity: 0.12 }));
 {
@@ -78,7 +82,7 @@ const muzzle = new THREE.PointLight(0xffffff, 0, 12, 2);
 muzzle.position.set(0.2, -0.1, -0.8);
 camera.add(muzzle);
 
-// ---------- Partículas y trazadoras ----------
+// ---------- Particles and tracers ----------
 const PMAX = 700;
 const pGeo = new THREE.BufferGeometry();
 const pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3);
@@ -141,7 +145,7 @@ function updateTracers(dt) {
   }
 }
 
-// ---------- Objetos recogibles ----------
+// ---------- Pickups ----------
 const pickups = [];
 const PICK_GEO = new THREE.BoxGeometry(0.5, 0.5, 0.5);
 const PICK_MAT = {
@@ -182,7 +186,7 @@ function updatePickups(dt) {
   }
 }
 
-// ---------- Enemigos ----------
+// ---------- Enemies ----------
 const enemies = new Enemies({
   scene, portals, player, burst,
   damagePlayer(n) {
@@ -195,7 +199,7 @@ const enemies = new Enemies({
   onKill(e, viaPortal) {
     const pts = Math.round(e.def.score * (viaPortal ? 1.5 : 1));
     game.score += pts;
-    if (viaPortal) showMsg(`¡Baja a través del portal! +${pts}`, 1.4);
+    if (viaPortal) showMsg(`Portal kill! +${pts}`, 1.4);
     if (!e.flying && Math.random() < 0.24) {
       const pos = e.pos.clone(); pos.y = 0.6;
       addPickup(player.hp < 70 && Math.random() < 0.55 ? 'health' : 'shells', pos);
@@ -215,7 +219,7 @@ function updateHud() {
   const w = WEAPONS[game.weapon];
   $('weapon').textContent = w.name;
   const res = game.reserve[game.weapon];
-  $('ammo').textContent = game.reloading > 0 ? 'Recargando…' : `${game.ammo[game.weapon]} / ${res === Infinity ? '∞' : res}`;
+  $('ammo').textContent = game.reloading > 0 ? 'Reloading…' : `${game.ammo[game.weapon]} / ${res === Infinity ? '∞' : res}`;
   $('score').textContent = game.score;
   $('wave').textContent = game.wave || '–';
   $('left').textContent = enemies.aliveCount + game.queue.length;
@@ -225,7 +229,7 @@ function updateHud() {
   $('hurt').style.opacity = Math.max(0, game.hurt) * 0.6 + (player.hp < 30 ? 0.25 : 0);
 }
 
-// ---------- Flujo de juego ----------
+// ---------- Game flow ----------
 function resetGame() {
   enemies.clear();
   for (const p of pickups) scene.remove(p.mesh);
@@ -250,33 +254,38 @@ function startGame() {
   $('pause').classList.add('hidden');
   $('hud').classList.remove('hidden');
   lock();
-  showMsg('Q y E colocan portales. ¡Sobreviví!', 3.5);
+  showMsg(isTouch ? 'Use the two portal buttons. Survive!' : 'Q and E place portals. Survive!', 3.5);
 }
 function die() {
   game.state = 'dead';
   sfx.death();
   if (game.score > game.best) {
     game.best = game.score;
-    try { localStorage.setItem('brecha-best', String(game.best)); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem('breach-best', String(game.best)); } catch { /* storage unavailable */ }
   }
-  $('final').textContent = `Puntaje: ${game.score} · Oleada: ${game.wave} · Récord: ${game.best}`;
+  $('final').textContent = `Score: ${game.score} · Wave: ${game.wave} · Best: ${game.best}`;
   $('over').classList.remove('hidden');
   $('hud').classList.add('hidden');
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function lock() {
+  if (isTouch) {
+    // Phones have no pointer lock: go fullscreen landscape instead (best effort).
+    try {
+      const el = document.documentElement;
+      const r = el.requestFullscreen ? el.requestFullscreen() : null;
+      const land = () => { try { const o = screen.orientation.lock('landscape'); if (o && o.catch) o.catch(() => {}); } catch { /* unsupported */ } };
+      if (r && r.then) r.then(land).catch(() => {}); else land();
+    } catch { /* unsupported */ }
+    return;
+  }
   try {
     const r = canvas.requestPointerLock();
     if (r && r.catch) r.catch(() => {});
-  } catch { /* el navegador no lo permite */ }
+  } catch { /* not allowed by the browser */ }
 }
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && game.state === 'playing') {
-    game.state = 'paused';
-    game.firing = false;
-    for (const k in keys) keys[k] = false;
-    $('pause').classList.remove('hidden');
-  }
+  if (!document.pointerLockElement && !isTouch) pauseGame();
 });
 $('start').addEventListener('click', startGame);
 $('retry').addEventListener('click', startGame);
@@ -298,7 +307,7 @@ function startWave(n) {
     [q[i], q[j]] = [q[j], q[i]];
   }
   game.queue = q;
-  showMsg(`Oleada ${n}`, 2);
+  showMsg(`Wave ${n}`, 2);
   sfx.wave();
 }
 function updateWaves(dt) {
@@ -318,11 +327,11 @@ function updateWaves(dt) {
     game.waveActive = false;
     game.between = 4;
     game.score += 250 * game.wave;
-    showMsg(`Oleada ${game.wave} superada · +${250 * game.wave}`, 2.5);
+    showMsg(`Wave ${game.wave} cleared · +${250 * game.wave}`, 2.5);
   }
 }
 
-// ---------- Entrada ----------
+// ---------- Input ----------
 const keys = {};
 window.addEventListener('keydown', (e) => {
   if (game.state !== 'playing') return;
@@ -351,7 +360,88 @@ window.addEventListener('mouseup', (e) => { if (e.button === 0) game.firing = fa
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('wheel', () => { if (game.state === 'playing') setWeapon(1 - game.weapon); });
 
-// ---------- Armas ----------
+// Touch controls: left half = movement stick, right half = look, plus buttons.
+const stick = { x: 0, y: 0, active: false };
+const touches = new Map();
+const STICK_R = 55;
+function pauseGame() {
+  if (game.state !== 'playing') return;
+  game.state = 'paused';
+  game.firing = false;
+  stick.x = stick.y = 0; stick.active = false;
+  $('stick').classList.add('hidden');
+  touches.clear();
+  for (const k in keys) keys[k] = false;
+  $('pause').classList.remove('hidden');
+}
+if (isTouch) {
+  const layer = $('touch');
+  const opts = { passive: false };
+  layer.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (game.state !== 'playing') return;
+    for (const t of e.changedTouches) {
+      const act = t.target.dataset ? t.target.dataset.act : null;
+      if (act === 'fire') {
+        game.firing = true; game.triggerHeld = false;
+        touches.set(t.identifier, { type: 'look', fire: true, x: t.clientX, y: t.clientY });
+      } else if (act === 'jump') {
+        keys.Space = true;
+        touches.set(t.identifier, { type: 'jump' });
+      } else if (act === 'p0') placePortal(0);
+      else if (act === 'p1') placePortal(1);
+      else if (act === 'reload') reload();
+      else if (act === 'swap') setWeapon(1 - game.weapon);
+      else if (act === 'pause') pauseGame();
+      else if (t.clientX < window.innerWidth / 2 && !stick.active) {
+        stick.active = true;
+        touches.set(t.identifier, { type: 'stick', x: t.clientX, y: t.clientY });
+        const el = $('stick');
+        el.style.left = `${t.clientX}px`; el.style.top = `${t.clientY}px`;
+        $('knob').style.transform = 'translate(-50%, -50%)';
+        el.classList.remove('hidden');
+      } else {
+        touches.set(t.identifier, { type: 'look', x: t.clientX, y: t.clientY });
+      }
+    }
+  }, opts);
+  layer.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      const s = touches.get(t.identifier);
+      if (!s) continue;
+      if (s.type === 'stick') {
+        let dx = t.clientX - s.x, dy = t.clientY - s.y;
+        const d = Math.hypot(dx, dy);
+        if (d > STICK_R) { dx *= STICK_R / d; dy *= STICK_R / d; }
+        stick.x = dx / STICK_R; stick.y = dy / STICK_R;
+        $('knob').style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      } else if (s.type === 'look') {
+        player.yaw -= (t.clientX - s.x) * 0.006;
+        player.pitch = THREE.MathUtils.clamp(player.pitch - (t.clientY - s.y) * 0.006, -1.5, 1.5);
+        s.x = t.clientX; s.y = t.clientY;
+      }
+    }
+  }, opts);
+  const end = (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      const s = touches.get(t.identifier);
+      if (!s) continue;
+      touches.delete(t.identifier);
+      if (s.type === 'stick') {
+        stick.x = stick.y = 0; stick.active = false;
+        $('stick').classList.add('hidden');
+      } else if (s.type === 'jump') keys.Space = false;
+      else if (s.fire) game.firing = false;
+    }
+  };
+  layer.addEventListener('touchend', end, opts);
+  layer.addEventListener('touchcancel', end, opts);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+}
+
+// ---------- Weapons ----------
 function setWeapon(i) {
   game.weapon = i; game.reloading = 0; game.fireCd = Math.max(game.fireCd, 0.25);
   gun.userData.body.material = gunMats[i];
@@ -371,7 +461,7 @@ function finishReload() {
 }
 
 const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
-// Rayo de disparo: atraviesa portales enlazados (hasta 5 saltos).
+// Shot ray: travels through linked portals (up to 5 hops).
 function trace(origin, dir, maxDist) {
   const segs = [];
   const o = origin.clone(), d = dir.clone();
@@ -461,7 +551,7 @@ function fire() {
   if (game.ammo[i] <= 0 && game.reserve[i] > 0) reload();
 }
 
-// ---------- Portales ----------
+// ---------- Portals ----------
 function ejectPlayer() {
   const P = player.inPortal;
   if (!P) return;
@@ -488,7 +578,7 @@ function placePortal(index) {
   }
 }
 
-// ---------- Física del jugador ----------
+// ---------- Player physics ----------
 function moveAxis(ax, delta, exempt) {
   if (!delta) return;
   const p = player.pos;
@@ -509,26 +599,26 @@ function moveAxis(ax, delta, exempt) {
 
 const _l = new THREE.Vector3(), _f = new THREE.Vector3();
 function updatePlayer(dt) {
-  const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
-  const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - stick.y;
+  const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x;
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   let wx = -sin * f + cos * s, wz = -cos * f - sin * s;
   const wl = Math.hypot(wx, wz);
-  if (wl > 0) { wx /= wl; wz /= wl; }
-  const speed = keys.ShiftLeft || keys.ShiftRight ? 10.5 : 7;
+  if (wl > 1) { wx /= wl; wz /= wl; }
+  const speed = keys.ShiftLeft || keys.ShiftRight ? 10.5 : (stick.active ? 9 : 7);
   const v = player.vel;
   if (player.onGround) {
     const k = 1 - Math.exp(-12 * dt);
     v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
     if (keys.Space) { v.y = 8.2; player.onGround = false; }
   } else if (wl > 0) {
-    // En el aire se conserva el impulso (útil al salir de un portal).
+    // Momentum is kept in the air (useful when leaving a portal).
     const k = 1 - Math.exp(-2.2 * dt);
     v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
   }
   v.y = Math.max(-40, v.y - 22 * dt);
 
-  // ¿Está el jugador dentro de la abertura de un portal enlazado?
+  // Is the player inside the opening of a linked portal?
   if (player.inPortal && (!player.inPortal.active || !portals.linked)) ejectPlayer();
   if (!player.inPortal && portals.linked) {
     for (const P of portals.list) {
@@ -553,7 +643,7 @@ function updatePlayer(dt) {
       player.inPortal = null;
     } else {
       if (l.z < HX) {
-        // El marco del portal hace de pared.
+        // The portal frame acts as a wall.
         const mx = PW / 2 - HX, yMax = PH / 2 - HY + 0.1;
         const cx = THREE.MathUtils.clamp(l.x, -mx, mx);
         const cy = Math.min(l.y, yMax);
@@ -586,7 +676,7 @@ function syncCamera() {
   gun.rotation.x = game.kick * 0.12 - (game.reloading > 0 ? 0.6 : 0);
 }
 
-// ---------- Bucle principal ----------
+// ---------- Main loop ----------
 const clock = new THREE.Clock();
 function frame() {
   requestAnimationFrame(frame);
@@ -632,7 +722,7 @@ function step(dt) {
   renderer.render(scene, camera);
 }
 
-// Ganchos para pruebas automáticas.
-window.__game = { game, player, portals, enemies, camera, step, startGame, placePortal, trace, keys, fire };
+// Hooks for automated tests.
+window.__game = { isTouch, stick, game, player, portals, enemies, camera, step, startGame, placePortal, trace, keys, fire };
 
 frame();

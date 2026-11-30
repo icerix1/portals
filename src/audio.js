@@ -1,4 +1,4 @@
-// Efectos de sonido sintetizados con WebAudio (sin archivos externos).
+// Sound effects synthesized with WebAudio (no external files).
 let ctx = null;
 let master = null;
 

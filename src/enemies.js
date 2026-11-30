@@ -3,7 +3,7 @@ import { boxes, ARENA, rayBoxes } from './world.js';
 import { PH } from './portals.js';
 import { sfx } from './audio.js';
 
-const N = ARENA * 2; // celdas de 1 m
+const N = ARENA * 2; // 1 m cells
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 const TYPES = {
@@ -69,8 +69,8 @@ export class Enemies {
     return c;
   }
 
-  // Campo de flujo (BFS) desde el jugador. Los portales enlazados a ras del
-  // suelo cuentan como atajos, así que los enemigos también los usan.
+  // Flow field (BFS) from the player. Linked portals at floor level count
+  // as shortcuts, so enemies use them too.
   computeFlow() {
     const { portals, player } = this.ctx;
     const { dist, next, via, blocked } = this;
@@ -146,7 +146,7 @@ export class Enemies {
     this.list.length = 0; this.shots.length = 0;
   }
 
-  // Rayo contra las esferas de los enemigos.
+  // Ray against the enemy spheres.
   raycast(o, d, maxT) {
     let best = null, bt = maxT;
     for (const e of this.list) {
@@ -201,7 +201,7 @@ export class Enemies {
     let tx = player.pos.x, tz = player.pos.z, collide = true;
 
     if (e.hop && (e.hop.ver !== portals.version || !portals.linked)) {
-      // El portal cambió a mitad de camino: lo saca de la pared.
+      // The portal changed mid-hop: push the enemy out of the wall.
       if (e.hop.phase === 1) {
         const z = _a.subVectors(e.pos, e.hop.c0).dot(e.hop.n0);
         if (z < e.r + 0.1) e.pos.addScaledVector(e.hop.n0, e.r + 0.1 - z);
@@ -249,7 +249,7 @@ export class Enemies {
         sfx.teleport();
       }
     }
-    // Cuerpo a cuerpo
+    // Melee
     if (e.atkCd <= 0 && e.pos.distanceTo(player.pos) < e.r + 1.15) {
       e.atkCd = e.def.atk;
       this.ctx.damagePlayer(e.def.dmg);
@@ -301,7 +301,7 @@ export class Enemies {
             const D = portals.other(P);
             np.applyMatrix4(P.toOther).addScaledVector(D.normal, 0.05);
             s.vel.applyMatrix4(P.rotOther);
-            // Un disparo enemigo desviado por un portal pasa a dañar enemigos.
+            // An enemy shot redirected by a portal now damages enemies.
             s.friendly = true; s.mesh.material = SHOT_MAT_FRIENDLY;
             warped = true;
             break;
@@ -356,7 +356,7 @@ export class Enemies {
         e.mat.emissiveIntensity = e.flash > 0 ? 2.5 : 0.25;
       }
     }
-    // Separación entre enemigos
+    // Enemy separation
     const L = this.list;
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
       const a = L[i], b = L[j];
