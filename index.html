@@ -6,7 +6,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#05070d">
-  <title>Breach — portal shooter</title>
+  <title>Breach — portal duel</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -14,23 +14,41 @@
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="scan"></div>
 
   <div id="hud" class="hidden">
-    <div id="cross"></div>
     <div id="hurt"></div>
-    <div id="msg"></div>
-    <div class="panel top-left">
-      <div>Wave <b id="wave">–</b></div>
-      <div>Enemies <b id="left">0</b></div>
+    <div id="dmg-dir"><span></span></div>
+    <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="announce"><div id="ann-main"></div><div id="ann-sub"></div></div>
+    <div id="toast"></div>
+
+    <div id="score">
+      <div class="side you">
+        <span class="tag">You</span>
+        <div class="pips" id="pips-you"></div>
+      </div>
+      <div class="mid">
+        <b id="s-you">0</b>
+        <span id="round">Round 1</span>
+        <b id="s-bot">0</b>
+      </div>
+      <div class="side bot">
+        <span class="tag">Bot</span>
+        <div class="pips" id="pips-bot"></div>
+      </div>
+      <div id="bot-bar"><div id="bot-fill"></div></div>
     </div>
-    <div class="panel top-right">Score <b id="score">0</b></div>
-    <div class="panel bottom-left">
-      <div class="hp"><div id="hp-fill"></div></div>
-      <div>Health <b id="hp-num">100</b></div>
+
+    <div id="hp" class="card bl">
+      <span class="label">Health</span>
+      <b id="hp-num">100</b>
+      <div class="bar"><div id="hp-fill"></div></div>
     </div>
-    <div class="panel bottom-right">
-      <div id="weapon">Pulse rifle</div>
-      <div><b id="ammo">30 / ∞</b></div>
+
+    <div id="gunbox" class="card br">
+      <span class="label" id="weapon">Pulse rifle</span>
+      <div class="ammo"><b id="ammo">30</b><span id="reserve">/ ∞</span></div>
       <div class="dots"><span id="p0" class="dot">Q</span><span id="p1" class="dot">E</span></div>
     </div>
 
@@ -38,7 +56,7 @@
       <div id="stick" class="hidden"><div id="knob"></div></div>
       <div class="tbtn" id="b-pause" data-act="pause">II</div>
       <div class="tbtn" id="b-swap" data-act="swap">Swap</div>
-      <div class="tbtn" id="b-reload" data-act="reload">Reload</div>
+      <div class="tbtn" id="b-reload" data-act="reload">Load</div>
       <div class="tbtn" id="b-p0" data-act="p0">P1</div>
       <div class="tbtn" id="b-p1" data-act="p1">P2</div>
       <div class="tbtn" id="b-jump" data-act="jump">Jump</div>
@@ -47,33 +65,66 @@
   </div>
 
   <div id="menu" class="overlay">
-    <h1>BREACH</h1>
-    <p class="sub">Arena shooter with portals</p>
-    <ul class="desktop-only">
-      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint</li>
-      <li><kbd>Left click</kbd> shoot · <kbd>R</kbd> reload · <kbd>1</kbd><kbd>2</kbd> or wheel: switch weapon</li>
-      <li><kbd>Q</kbd> and <kbd>E</kbd> place the two portals (or <kbd>Right click</kbd> alternates) · <kbd>F</kbd> closes them</li>
-      <li>You, your bullets and the enemies all travel through portals. Kills through a portal score ×1.5.</li>
-    </ul>
-    <ul class="touch-only">
-      <li>Drag the left side to move · drag the right side to look</li>
-      <li><b>Fire</b> shoots (drag it to aim while firing) · <b>P1</b> and <b>P2</b> place the two portals</li>
-      <li>You, your bullets and the enemies all travel through portals. Kills through a portal score ×1.5.</li>
-      <li class="rotate">Rotate your phone to landscape.</li>
-    </ul>
-    <button id="start">Play</button>
+    <div class="rings"><i></i><i></i></div>
+    <div class="sheet">
+      <p class="kicker">1 v 1 · portal duel</p>
+      <h1>BREACH</h1>
+      <p class="sub">Outsmart a bot that shoots back and opens its own portals. First to five rounds wins.</p>
+
+      <div class="field">
+        <span class="label">Bot difficulty</span>
+        <div class="seg">
+          <button class="diff" data-d="easy">Easy</button>
+          <button class="diff" data-d="normal">Normal</button>
+          <button class="diff" data-d="hard">Hard</button>
+        </div>
+      </div>
+
+      <button id="start" class="primary">Play</button>
+
+      <div class="help desktop-only">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></div>
+        <div><kbd>Space</kbd><span>Jump</span></div>
+        <div><kbd>Shift</kbd><span>Sprint</span></div>
+        <div><kbd>LMB</kbd><span>Shoot</span></div>
+        <div><kbd>Q</kbd><kbd>E</kbd><span>Place portals</span></div>
+        <div><kbd>RMB</kbd><span>Next portal</span></div>
+        <div><kbd>F</kbd><span>Close portals</span></div>
+        <div><kbd>R</kbd><span>Reload</span></div>
+        <div><kbd>1</kbd><kbd>2</kbd><span>Weapons</span></div>
+      </div>
+      <div class="help touch-only">
+        <div><kbd>Left side</kbd><span>Drag to move</span></div>
+        <div><kbd>Right side</kbd><span>Drag to look</span></div>
+        <div><kbd>Fire</kbd><span>Hold, drag to aim</span></div>
+        <div><kbd>P1</kbd><kbd>P2</kbd><span>Place portals</span></div>
+      </div>
+      <p class="rotate touch-only">Rotate your phone to landscape.</p>
+    </div>
   </div>
 
   <div id="pause" class="overlay hidden">
-    <h2>Paused</h2>
-    <p class="desktop-only">Click to resume</p>
-    <p class="touch-only">Tap to resume</p>
+    <div class="sheet small">
+      <p class="kicker">Paused</p>
+      <h2>Take a breath</h2>
+      <div class="row">
+        <button id="resume" class="primary">Resume</button>
+        <button id="quit" class="ghost">Quit</button>
+      </div>
+    </div>
   </div>
 
   <div id="over" class="overlay hidden">
-    <h2>You fell</h2>
-    <p id="final"></p>
-    <button id="retry">Retry</button>
+    <div class="sheet small">
+      <p class="kicker">Match over</p>
+      <h2 id="over-title">Victory</h2>
+      <div id="final">5 – 0</div>
+      <p class="sub" id="final-sub"></p>
+      <div class="row">
+        <button id="retry" class="primary">Rematch</button>
+        <button id="to-menu" class="ghost">Menu</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="src/main.js"></script>

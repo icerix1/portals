@@ -3,7 +3,8 @@ import { rayBoxes, pointInBoxes } from './world.js';
 
 export const PW = 2.0; // portal width
 export const PH = 2.9; // portal height
-export const PORTAL_COLORS = [0xc04bff, 0x7dff4b];
+export const PLAYER_COLORS = [0xc04bff, 0x7dff4b];
+export const BOT_COLORS = [0xff4b5c, 0xffc23b];
 
 const VERT = /* glsl */`
 varying vec2 vUv;
@@ -56,8 +57,9 @@ void main() {
 }`;
 
 class Portal {
-  constructor(index, scene) {
+  constructor(index, scene, color, pair) {
     this.index = index;
+    this.pair = pair;
     this.active = false;
     this.center = new THREE.Vector3();
     this.normal = new THREE.Vector3(0, 0, 1);
@@ -65,7 +67,7 @@ class Portal {
     this.inv = new THREE.Matrix4();
     this.toOther = new THREE.Matrix4(); // maps points from this portal to the other
     this.rotOther = new THREE.Matrix4(); // rotation only
-    this.color = new THREE.Color(PORTAL_COLORS[index]);
+    this.color = new THREE.Color(color);
     this.rt = new THREE.WebGLRenderTarget(4, 4);
 
     this.uniforms = {
@@ -103,6 +105,8 @@ class Portal {
     this.obj.visible = true;
   }
 
+  get other() { return this.pair.list[1 - this.index]; }
+
   // Local coordinates: x sideways, y up, z distance to the plane (positive = in front).
   local(p, out) {
     return out.copy(p).applyMatrix4(this.inv);
@@ -116,30 +120,34 @@ class Portal {
 
 const FLIP = new THREE.Matrix4().makeRotationY(Math.PI);
 
-export class Portals {
-  constructor(scene) {
-    this.list = [new Portal(0, scene), new Portal(1, scene)];
+// Every portal in the game, and the ones that currently belong to a linked pair.
+export const ALL_PORTALS = [];
+export const LINKED = [];
+
+function refreshLinked() {
+  LINKED.length = 0;
+  for (const p of ALL_PORTALS) if (p.pair.linked) LINKED.push(p);
+}
+
+// Two portals owned by one fighter. Anything can travel through any linked pair.
+export class PortalPair {
+  constructor(scene, colors) {
+    this.list = [new Portal(0, scene, colors[0], this), new Portal(1, scene, colors[1], this)];
+    ALL_PORTALS.push(...this.list);
     this.version = 0;
-    this.vcam = new THREE.PerspectiveCamera();
-    this.vcam.matrixAutoUpdate = false;
-    this.plane = new THREE.Plane();
-    this.frustum = new THREE.Frustum();
-    this._m = new THREE.Matrix4();
-    this._v = new THREE.Vector3();
   }
 
   get linked() { return this.list[0].active && this.list[1].active; }
-  other(p) { return this.list[1 - p.index]; }
 
   _relink() {
     const [a, b] = this.list;
-    const linked = this.linked;
-    for (const p of this.list) p.uniforms.uLinked.value = linked ? 1 : 0;
-    if (!linked) return;
-    for (const [p, d] of [[a, b], [b, a]]) {
-      p.toOther.copy(d.obj.matrixWorld).multiply(FLIP).multiply(p.inv);
-      p.rotOther.extractRotation(p.toOther);
+    if (this.linked) {
+      for (const [p, d] of [[a, b], [b, a]]) {
+        p.toOther.copy(d.obj.matrixWorld).multiply(FLIP).multiply(p.inv);
+        p.rotOther.extractRotation(p.toOther);
+      }
     }
+    refreshLinked();
   }
 
   clear() {
@@ -148,7 +156,7 @@ export class Portals {
     this._relink();
   }
 
-  // Tries to place portal `index` where the ray hits. Returns { ok, reason }.
+  // Tries to place portal `index` where the ray hits. Returns { ok, reason, point }.
   tryPlace(index, origin, dir) {
     const hit = rayBoxes(origin, dir, 300);
     if (!hit) return { ok: false, reason: 'No surface' };
@@ -178,53 +186,111 @@ export class Portals {
     // The opening must not be covered by another box.
     const right = new THREE.Vector3(0, 1, 0).cross(n);
     for (const [sx, sy] of [[0, 0], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) {
-      const s = center.clone().addScaledVector(n, 0.15)
-        .addScaledVector(right, sx * PW / 2);
+      const s = center.clone().addScaledVector(n, 0.15).addScaledVector(right, sx * PW / 2);
       s.y += sy * PH / 2;
       if (pointInBoxes(s)) return { ok: false, reason: 'Surface blocked', point };
     }
-    const o = this.list[1 - index];
-    if (o.active && o.normal.dot(n) > 0.9) {
+    const self = this.list[index];
+    for (const o of ALL_PORTALS) {
+      if (o === self || !o.active || o.normal.dot(n) < 0.9) continue;
       const dlt = center.clone().sub(o.center);
       if (Math.abs(dlt.dot(n)) < 0.3 && Math.abs(dlt[ta]) < PW && Math.abs(dlt.y) < PH) {
-        return { ok: false, reason: 'Overlaps the other portal', point };
+        return { ok: false, reason: 'Overlaps another portal', point };
       }
     }
-    this.list[index].place(center, n, b);
+    self.place(center, n, b);
     this.version++;
     this._relink();
     return { ok: true, point: center };
   }
+}
+
+// Shot ray that travels through linked portals (up to 5 hops).
+// hitTest(o, d, maxT) returns the distance to the target, or null.
+const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
+export function tracePortals(origin, dir, maxDist, hitTest) {
+  const segs = [];
+  const o = origin.clone(), d = dir.clone();
+  let remain = maxDist, via = false;
+  for (let hop = 0; hop < 5; hop++) {
+    const wall = rayBoxes(o, d, remain);
+    let tEnd = wall ? wall.t : remain;
+    let ph = null;
+    for (const P of LINKED) {
+      const denom = d.dot(P.normal);
+      if (denom > -1e-6) continue;
+      const t = _t1.subVectors(P.center, o).dot(P.normal) / denom;
+      if (t < 0 || t > tEnd + 0.05) continue;
+      const hp = o.clone().addScaledVector(d, t);
+      if (P.inOpening(P.local(hp, _t2))) { ph = { P, t, hp }; tEnd = Math.min(tEnd, t); }
+    }
+    const th = hitTest ? hitTest(o, d, tEnd) : null;
+    if (th !== null && th !== undefined) {
+      const end = o.clone().addScaledVector(d, th);
+      segs.push([o.clone(), end]);
+      return { segs, hit: true, point: end, via };
+    }
+    if (ph) {
+      segs.push([o.clone(), ph.hp]);
+      o.copy(ph.hp).applyMatrix4(ph.P.toOther).addScaledVector(ph.P.other.normal, 0.03);
+      d.applyMatrix4(ph.P.rotOther).normalize();
+      remain -= ph.t; via = true;
+      continue;
+    }
+    const end = o.clone().addScaledVector(d, tEnd);
+    segs.push([o.clone(), end]);
+    return { segs, hit: false, point: end, wall, via };
+  }
+  return { segs, hit: false, via };
+}
+
+// Renders the view through each visible linked portal into its texture.
+export class PortalRenderer {
+  constructor() {
+    this.vcam = new THREE.PerspectiveCamera();
+    this.vcam.matrixAutoUpdate = false;
+    this.plane = new THREE.Plane();
+    this.frustum = new THREE.Frustum();
+    this._m = new THREE.Matrix4();
+    this._v = new THREE.Vector3();
+    this.maxViews = 4;
+  }
 
   // w,h: portal texture size; sw,sh: screen drawing-buffer size.
   resize(w, h, sw = w, sh = h) {
-    for (const p of this.list) {
+    for (const p of ALL_PORTALS) {
       p.rt.setSize(w, h);
       p.uniforms.uRes.value.set(sw, sh);
     }
   }
 
   update(time) {
-    for (const p of this.list) p.uniforms.uTime.value = time;
+    for (const p of ALL_PORTALS) p.uniforms.uTime.value = time;
   }
 
-  // Renders each portal's view into its texture. Call before the main render.
+  // Call before the main render.
   render(renderer, scene, camera, onBegin, onEnd) {
-    if (!this.linked) return;
+    for (const p of ALL_PORTALS) p.uniforms.uLinked.value = 0;
+    if (!LINKED.length) return;
     camera.updateMatrixWorld();
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this._m);
     const camPos = this._v.setFromMatrixPosition(camera.matrixWorld);
-    const todo = this.list.filter((p) =>
+    let todo = LINKED.filter((p) =>
       camPos.clone().sub(p.center).dot(p.normal) > 0 && this.frustum.intersectsObject(p.mesh));
     if (!todo.length) return;
+    if (todo.length > this.maxViews) {
+      // Too many for this device: the farthest ones fall back to the swirl.
+      todo.sort((a, b) => a.center.distanceToSquared(camPos) - b.center.distanceToSquared(camPos));
+      todo = todo.slice(0, this.maxViews);
+    }
     onBegin();
-    for (const p of this.list) p.mesh.material = p.matNested;
+    for (const p of ALL_PORTALS) p.mesh.material = p.matNested;
     const vcam = this.vcam;
     vcam.projectionMatrix.copy(camera.projectionMatrix);
     vcam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     for (const p of todo) {
-      const d = this.other(p);
+      const d = p.other;
       vcam.matrix.multiplyMatrices(p.toOther, camera.matrixWorld);
       vcam.matrixWorld.copy(vcam.matrix);
       vcam.matrixWorldInverse.copy(vcam.matrix).invert();
@@ -234,10 +300,11 @@ export class Portals {
       renderer.setRenderTarget(p.rt);
       renderer.clear();
       renderer.render(scene, vcam);
+      p.uniforms.uLinked.value = 1;
     }
     renderer.clippingPlanes = [];
     renderer.setRenderTarget(null);
-    for (const p of this.list) p.mesh.material = p.matMain;
+    for (const p of ALL_PORTALS) p.mesh.material = p.matMain;
     onEnd();
   }
 }

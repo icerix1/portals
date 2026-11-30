@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { buildWorld, boxes, rayBoxes, SPAWNS, SUPPLY_POINTS } from './world.js';
-import { Portals, PW, PH, PORTAL_COLORS } from './portals.js';
-import { Enemies } from './enemies.js';
+import { buildWorld, boxes, SUPPLY_POINTS } from './world.js';
+import { PortalPair, PortalRenderer, LINKED, tracePortals, PW, PH, PLAYER_COLORS, BOT_COLORS } from './portals.js';
+import { Bot, DIFFICULTY, makeFighter, rayFighter, BODY_Y } from './bot.js';
 import { initAudio, sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +17,10 @@ const camera = new THREE.PerspectiveCamera(78, 1, 0.02, 250);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 buildWorld(scene);
-const portals = new Portals(scene);
+const myPortals = new PortalPair(scene, PLAYER_COLORS);
+const botPortals = new PortalPair(scene, BOT_COLORS);
+const portalRenderer = new PortalRenderer();
+portalRenderer.maxViews = isTouch ? 2 : 4;
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -26,7 +29,7 @@ function resize() {
   const s = renderer.getDrawingBufferSize(new THREE.Vector2());
   // Portal views render at lower resolution on phones.
   const k = isTouch ? 0.6 : 1;
-  portals.resize(Math.round(s.x * k), Math.round(s.y * k), s.x, s.y);
+  portalRenderer.resize(Math.round(s.x * k), Math.round(s.y * k), s.x, s.y);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -40,39 +43,37 @@ const player = {
 };
 
 const WEAPONS = [
-  { name: 'Pulse rifle', mag: 30, rate: 0.095, dmg: 13, pellets: 1, spread: 0.012, reload: 1.3, auto: true, reserve: Infinity, color: 0x9fe8ff, snd: 'rifle' },
-  { name: 'Shotgun', mag: 6, rate: 0.75, dmg: 11, pellets: 9, spread: 0.075, reload: 1.8, auto: false, reserve: 18, color: 0xffc66b, snd: 'shotgun' },
+  { name: 'Pulse rifle', mag: 30, rate: 0.095, dmg: 9, pellets: 1, spread: 0.012, reload: 1.3, auto: true, reserve: Infinity, color: 0x9fe8ff, snd: 'rifle' },
+  { name: 'Shotgun', mag: 6, rate: 0.75, dmg: 8, pellets: 9, spread: 0.075, reload: 1.8, auto: false, reserve: 18, color: 0xffc66b, snd: 'shotgun' },
 ];
+const TARGET = 5; // rounds needed to win the match
 const game = {
-  state: 'menu', // menu | playing | paused | dead
-  time: 0, score: 0, wave: 0, waveActive: false, between: 2.5, queue: [], spawnTimer: 0,
+  state: 'menu', // menu | playing | paused | over
+  phase: 'countdown', // countdown | fight | roundEnd
+  phaseT: 0, round: 0, you: 0, bot: 0, difficulty: 'normal', time: 0, lastCount: 0,
   weapon: 0, ammo: [30, 6], reserve: [Infinity, 18], fireCd: 0, reloading: 0,
   firing: false, triggerHeld: false, nextPortal: 0, portalCd: 0, kick: 0,
-  msgTimer: 0, hurt: 0, best: 0,
+  hurt: 0, hurtFrom: null, annT: 0,
 };
-try { game.best = Number(localStorage.getItem('breach-best')) || 0; } catch { /* storage unavailable */ }
+try {
+  const d = localStorage.getItem('breach-difficulty');
+  if (DIFFICULTY[d]) game.difficulty = d;
+} catch { /* storage unavailable */ }
 
 // Avatar: only visible through portals.
-const avatar = new THREE.Group();
-{
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 1.0, 4, 10),
-    new THREE.MeshLambertMaterial({ color: 0xe8ecf5 }));
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.2),
-    new THREE.MeshBasicMaterial({ color: 0x3fd6c8 }));
-  visor.position.set(0, 0.55, -0.25);
-  avatar.add(body, visor);
-  avatar.visible = false;
-  scene.add(avatar);
-}
+const avatar = makeFighter(0x3a6bd8, 0x7de3ff);
+avatar.visible = false;
+scene.add(avatar);
 
 // First-person weapon.
 const gun = new THREE.Group();
 const gunMats = WEAPONS.map((w) => new THREE.MeshLambertMaterial({ color: 0x2a3142, emissive: w.color, emissiveIntensity: 0.12 }));
 {
+  const dark = new THREE.MeshLambertMaterial({ color: 0x11141c });
   const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.5), gunMats[0]);
-  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.3), new THREE.MeshLambertMaterial({ color: 0x11141c }));
+  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.3), dark);
   barrel.position.set(0, 0.02, -0.38);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.08), new THREE.MeshLambertMaterial({ color: 0x11141c }));
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.08), dark);
   grip.position.set(0, -0.12, 0.12);
   gun.add(bodyMesh, barrel, grip);
   gun.userData.body = bodyMesh;
@@ -152,7 +153,7 @@ const PICK_MAT = {
   health: new THREE.MeshBasicMaterial({ color: 0x5dff8a }),
   shells: new THREE.MeshBasicMaterial({ color: 0xffc66b }),
 };
-function addPickup(type, pos, supply = -1) {
+function addPickup(type, pos, supply) {
   const mesh = new THREE.Mesh(PICK_GEO, PICK_MAT[type]);
   mesh.position.copy(pos);
   scene.add(mesh);
@@ -165,7 +166,7 @@ function updatePickups(dt) {
     supplyTimers[i] -= dt;
     if (supplyTimers[i] <= 0) {
       const [x, y, z] = SUPPLY_POINTS[i];
-      addPickup(i === 2 ? 'shells' : (Math.random() < 0.5 ? 'health' : 'shells'), new THREE.Vector3(x, y, z), i);
+      addPickup(i === 2 ? 'shells' : 'health', new THREE.Vector3(x, y, z), i);
     }
   }
   for (let i = pickups.length - 1; i >= 0; i--) {
@@ -174,100 +175,176 @@ function updatePickups(dt) {
     if (p.mesh.position.distanceTo(player.pos) < 1.4) {
       if (p.type === 'health') {
         if (player.hp >= 100) continue;
-        player.hp = Math.min(100, player.hp + 30);
+        player.hp = Math.min(100, player.hp + 40);
+        toast('+40 health');
       } else {
         game.reserve[1] += 6;
+        toast('+6 shells');
       }
       sfx.pickup();
-      if (p.supply >= 0) supplyTimers[p.supply] = 18;
+      supplyTimers[p.supply] = 18;
       scene.remove(p.mesh);
       pickups.splice(i, 1);
     }
   }
 }
 
-// ---------- Enemies ----------
-const enemies = new Enemies({
-  scene, portals, player, burst,
-  damagePlayer(n) {
-    if (game.state !== 'playing') return;
+// ---------- Bot ----------
+const playerHit = (o, d, t) => rayFighter(o, d, t, player.pos);
+const bot = new Bot({
+  scene, player, pair: botPortals, burst,
+  trace: (o, d) => tracePortals(o, d, 200, playerHit),
+  tracer: (a, b, color) => addTracer(a, b, color, 0.14),
+  canAct: () => game.state === 'playing' && game.phase === 'fight',
+  beforePortals() { if (player.inPortal && player.inPortal.pair === botPortals) ejectPlayer(); },
+  damagePlayer(n, from) {
+    if (game.state !== 'playing' || game.phase !== 'fight') return;
     player.hp -= n;
     game.hurt = 1;
+    game.hurtFrom = from.clone();
     sfx.hurt();
-    if (player.hp <= 0) die();
-  },
-  onKill(e, viaPortal) {
-    const pts = Math.round(e.def.score * (viaPortal ? 1.5 : 1));
-    game.score += pts;
-    if (viaPortal) showMsg(`Portal kill! +${pts}`, 1.4);
-    if (!e.flying && Math.random() < 0.24) {
-      const pos = e.pos.clone(); pos.y = 0.6;
-      addPickup(player.hp < 70 && Math.random() < 0.55 ? 'health' : 'shells', pos);
-    }
+    if (player.hp <= 0) endRound(false, false);
   },
 });
+bot.mesh.visible = false;
+const botHit = (o, d, t) => (bot.alive ? rayFighter(o, d, t, bot.pos) : null);
 
 // ---------- HUD ----------
-function showMsg(text, dur = 2) {
-  $('msg').textContent = text;
-  $('msg').style.opacity = 1;
-  game.msgTimer = dur;
+function announce(text, sub = '', dur = 1.6) {
+  const el = $('announce');
+  $('ann-main').textContent = text;
+  $('ann-sub').textContent = sub;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  game.annT = dur;
+}
+let toastT = 0;
+function toast(text, dur = 1.1) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  toastT = dur;
+}
+function pips(el, n) {
+  if (el.dataset.n === String(n)) return;
+  let html = '';
+  for (let i = 0; i < TARGET; i++) html += `<i class="${i < n ? 'on' : ''}"></i>`;
+  el.innerHTML = html;
+  el.dataset.n = String(n);
 }
 function updateHud() {
-  $('hp-fill').style.width = `${Math.max(0, player.hp)}%`;
-  $('hp-num').textContent = Math.max(0, Math.ceil(player.hp));
+  const hp = Math.max(0, Math.ceil(player.hp));
+  $('hp-fill').style.width = `${hp}%`;
+  $('hp-num').textContent = hp;
+  $('hp').classList.toggle('low', hp <= 30);
   const w = WEAPONS[game.weapon];
   $('weapon').textContent = w.name;
   const res = game.reserve[game.weapon];
-  $('ammo').textContent = game.reloading > 0 ? 'Reloading…' : `${game.ammo[game.weapon]} / ${res === Infinity ? '∞' : res}`;
-  $('score').textContent = game.score;
-  $('wave').textContent = game.wave || '–';
-  $('left').textContent = enemies.aliveCount + game.queue.length;
-  portals.list.forEach((p, i) => $(`p${i}`).classList.toggle('on', p.active));
+  $('ammo').textContent = game.reloading > 0 ? '··' : game.ammo[game.weapon];
+  $('reserve').textContent = game.reloading > 0 ? 'Reloading' : `/ ${res === Infinity ? '∞' : res}`;
+  $('s-you').textContent = game.you;
+  $('s-bot').textContent = game.bot;
+  pips($('pips-you'), game.you);
+  pips($('pips-bot'), game.bot);
+  $('round').textContent = `Round ${game.round}`;
+  $('bot-fill').style.width = `${Math.max(0, bot.hp)}%`;
+  myPortals.list.forEach((p, i) => $(`p${i}`).classList.toggle('on', p.active));
   $('p0').classList.toggle('next', game.nextPortal === 0);
   $('p1').classList.toggle('next', game.nextPortal === 1);
-  $('hurt').style.opacity = Math.max(0, game.hurt) * 0.6 + (player.hp < 30 ? 0.25 : 0);
+  $('hurt').style.opacity = Math.max(0, game.hurt) * 0.6 + (player.hp <= 30 ? 0.25 : 0);
+  const dd = $('dmg-dir');
+  dd.style.opacity = game.hurtFrom ? Math.max(0, game.hurt) : 0;
+  if (game.hurtFrom && game.hurt > 0) {
+    const dx = game.hurtFrom.x - player.pos.x, dz = game.hurtFrom.z - player.pos.z;
+    const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
+    const ang = Math.atan2(dx * c - dz * s, -dx * s - dz * c);
+    dd.style.transform = `rotate(${ang}rad)`;
+  }
+  $('cross').style.setProperty('--gap', `${6 + w.spread * 90 + game.kick * 6}px`);
 }
 
 // ---------- Game flow ----------
-function resetGame() {
-  enemies.clear();
+function startRound() {
+  game.round++;
+  game.phase = 'countdown'; game.phaseT = 3; game.lastCount = 4;
+  myPortals.clear(); botPortals.clear();
+  player.pos.set(0, HY + 0.01, 22);
+  player.vel.set(0, 0, 0);
+  player.yaw = 0; player.pitch = 0; player.hp = 100; player.inPortal = null;
+  bot.diff = DIFFICULTY[game.difficulty];
+  bot.reset(0, -22);
+  Object.assign(game, {
+    weapon: 0, ammo: [30, 6], reserve: [Infinity, 18], fireCd: 0, reloading: 0,
+    firing: false, nextPortal: 0, hurt: 0, hurtFrom: null,
+  });
+  setWeapon(0);
+  announce(`Round ${game.round}`, `First to ${TARGET}`, 1.2);
+}
+function startMatch() {
+  initAudio();
   for (const p of pickups) scene.remove(p.mesh);
   pickups.length = 0;
   supplyTimers.fill(0);
-  portals.clear();
-  player.pos.set(0, HY + 0.01, 12);
-  player.vel.set(0, 0, 0);
-  player.yaw = 0; player.pitch = 0; player.hp = 100; player.inPortal = null;
-  Object.assign(game, {
-    score: 0, wave: 0, waveActive: false, between: 2.5, queue: [], weapon: 0,
-    ammo: [30, 6], reserve: [Infinity, 18], fireCd: 0, reloading: 0, firing: false, nextPortal: 0, hurt: 0,
-  });
-  setWeapon(0);
-}
-function startGame() {
-  initAudio();
-  resetGame();
-  game.state = 'playing';
+  Object.assign(game, { you: 0, bot: 0, round: 0, state: 'playing' });
   $('menu').classList.add('hidden');
   $('over').classList.add('hidden');
   $('pause').classList.add('hidden');
   $('hud').classList.remove('hidden');
+  startRound();
   lock();
-  showMsg(isTouch ? 'Use the two portal buttons. Survive!' : 'Q and E place portals. Survive!', 3.5);
 }
-function die() {
-  game.state = 'dead';
-  sfx.death();
-  if (game.score > game.best) {
-    game.best = game.score;
-    try { localStorage.setItem('breach-best', String(game.best)); } catch { /* storage unavailable */ }
+function endRound(won, viaPortal) {
+  if (game.phase !== 'fight') return;
+  game.phase = 'roundEnd'; game.phaseT = 2.6;
+  game.firing = false;
+  if (won) {
+    game.you++;
+    announce('Round won', viaPortal ? 'Portal kill' : `${game.you} – ${game.bot}`, 2.2);
+  } else {
+    game.bot++;
+    sfx.death();
+    announce('Round lost', `${game.you} – ${game.bot}`, 2.2);
   }
-  $('final').textContent = `Score: ${game.score} · Wave: ${game.wave} · Best: ${game.best}`;
+}
+function endMatch() {
+  const won = game.you > game.bot;
+  game.state = 'over';
+  if (won) sfx.win();
+  $('over').classList.toggle('won', won);
+  $('over-title').textContent = won ? 'Victory' : 'Defeat';
+  $('final').textContent = `${game.you} – ${game.bot}`;
+  $('final-sub').textContent = `${game.difficulty[0].toUpperCase()}${game.difficulty.slice(1)} bot · ${game.round} ${game.round === 1 ? 'round' : 'rounds'}`;
   $('over').classList.remove('hidden');
   $('hud').classList.add('hidden');
+  bot.mesh.visible = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }
+function toMenu() {
+  game.state = 'menu';
+  bot.mesh.visible = false;
+  myPortals.clear(); botPortals.clear();
+  $('over').classList.add('hidden');
+  $('pause').classList.add('hidden');
+  $('hud').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+}
+function updateFlow(dt) {
+  game.phaseT -= dt;
+  if (game.phase === 'countdown') {
+    const n = Math.ceil(game.phaseT - 0.0001);
+    if (game.phaseT <= 0) {
+      game.phase = 'fight';
+      announce('Fight', '', 0.9);
+      sfx.go();
+    } else if (n < game.lastCount && n <= 2) {
+      game.lastCount = n;
+      announce(String(n), '', 0.8);
+      sfx.count();
+    }
+  } else if (game.phase === 'roundEnd' && game.phaseT <= 0) {
+    if (game.you >= TARGET || game.bot >= TARGET) endMatch();
+    else startRound();
+  }
+}
+
 function lock() {
   if (isTouch) {
     // Phones have no pointer lock: go fullscreen landscape instead (best effort).
@@ -287,49 +364,23 @@ function lock() {
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && !isTouch) pauseGame();
 });
-$('start').addEventListener('click', startGame);
-$('retry').addEventListener('click', startGame);
-$('pause').addEventListener('click', () => {
+function setDifficulty(d) {
+  game.difficulty = d;
+  document.querySelectorAll('.diff').forEach((b) => b.classList.toggle('on', b.dataset.d === d));
+  try { localStorage.setItem('breach-difficulty', d); } catch { /* storage unavailable */ }
+}
+document.querySelectorAll('.diff').forEach((b) => b.addEventListener('click', () => setDifficulty(b.dataset.d)));
+setDifficulty(game.difficulty);
+$('start').addEventListener('click', startMatch);
+$('retry').addEventListener('click', startMatch);
+$('to-menu').addEventListener('click', toMenu);
+$('quit').addEventListener('click', toMenu);
+$('resume').addEventListener('click', () => {
   initAudio();
   game.state = 'playing';
   $('pause').classList.add('hidden');
   lock();
 });
-
-function startWave(n) {
-  game.wave = n; game.waveActive = true; game.spawnTimer = 0;
-  const q = [];
-  for (let i = 0; i < Math.min(26, 3 + 2 * n); i++) q.push('chaser');
-  for (let i = 0; i < Math.floor(n / 2); i++) q.push('drone');
-  for (let i = 0; i < Math.floor(n / 3); i++) q.push('tank');
-  for (let i = q.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [q[i], q[j]] = [q[j], q[i]];
-  }
-  game.queue = q;
-  showMsg(`Wave ${n}`, 2);
-  sfx.wave();
-}
-function updateWaves(dt) {
-  if (!game.waveActive) {
-    game.between -= dt;
-    if (game.between <= 0) startWave(game.wave + 1);
-    return;
-  }
-  game.spawnTimer -= dt;
-  if (game.queue.length && game.spawnTimer <= 0 && enemies.aliveCount < 22) {
-    game.spawnTimer = 0.55;
-    const far = SPAWNS.filter(([x, z]) => Math.hypot(x - player.pos.x, z - player.pos.z) > 14);
-    const [x, z] = (far.length ? far : SPAWNS)[Math.floor(Math.random() * (far.length || SPAWNS.length))];
-    enemies.spawn(game.queue.pop(), x + Math.random() * 3 - 1.5, z + Math.random() * 3 - 1.5, game.wave);
-  }
-  if (!game.queue.length && enemies.aliveCount === 0) {
-    game.waveActive = false;
-    game.between = 4;
-    game.score += 250 * game.wave;
-    showMsg(`Wave ${game.wave} cleared · +${250 * game.wave}`, 2.5);
-  }
-}
 
 // ---------- Input ----------
 const keys = {};
@@ -338,8 +389,11 @@ window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'KeyQ') placePortal(0);
   else if (e.code === 'KeyE') placePortal(1);
-  else if (e.code === 'KeyF') { ejectPlayer(); portals.clear(); sfx.portalFail(); }
-  else if (e.code === 'KeyR') reload();
+  else if (e.code === 'KeyF') {
+    if (player.inPortal && player.inPortal.pair === myPortals) ejectPlayer();
+    myPortals.clear();
+    sfx.portalFail();
+  } else if (e.code === 'KeyR') reload();
   else if (e.code === 'Digit1') setWeapon(0);
   else if (e.code === 'Digit2') setWeapon(1);
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
@@ -378,10 +432,11 @@ if (isTouch) {
   const layer = $('touch');
   const opts = { passive: false };
   layer.addEventListener('touchstart', (e) => {
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     if (game.state !== 'playing') return;
     for (const t of e.changedTouches) {
-      const act = t.target.dataset ? t.target.dataset.act : null;
+      const btn = t.target.closest ? t.target.closest('[data-act]') : null;
+      const act = btn ? btn.dataset.act : null;
       if (act === 'fire') {
         game.firing = true; game.triggerHeld = false;
         touches.set(t.identifier, { type: 'look', fire: true, x: t.clientX, y: t.clientY });
@@ -406,7 +461,7 @@ if (isTouch) {
     }
   }, opts);
   layer.addEventListener('touchmove', (e) => {
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     for (const t of e.changedTouches) {
       const s = touches.get(t.identifier);
       if (!s) continue;
@@ -424,7 +479,7 @@ if (isTouch) {
     }
   }, opts);
   const end = (e) => {
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     for (const t of e.changedTouches) {
       const s = touches.get(t.identifier);
       if (!s) continue;
@@ -459,48 +514,6 @@ function finishReload() {
   game.ammo[i] += need;
   if (game.reserve[i] !== Infinity) game.reserve[i] -= need;
 }
-
-const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
-// Shot ray: travels through linked portals (up to 5 hops).
-function trace(origin, dir, maxDist) {
-  const segs = [];
-  const o = origin.clone(), d = dir.clone();
-  let remain = maxDist, via = false;
-  for (let hop = 0; hop < 5; hop++) {
-    const wall = rayBoxes(o, d, remain);
-    let tEnd = wall ? wall.t : remain;
-    let ph = null;
-    if (portals.linked) {
-      for (const P of portals.list) {
-        const denom = d.dot(P.normal);
-        if (denom > -1e-6) continue;
-        const t = _t1.subVectors(P.center, o).dot(P.normal) / denom;
-        if (t < 0 || t > tEnd + 0.05) continue;
-        const hp = o.clone().addScaledVector(d, t);
-        if (P.inOpening(P.local(hp, _t2))) { ph = { P, t, hp }; tEnd = Math.min(tEnd, t); }
-      }
-    }
-    const eh = enemies.raycast(o, d, tEnd);
-    if (eh) {
-      const end = o.clone().addScaledVector(d, eh.t);
-      segs.push([o.clone(), end]);
-      return { segs, enemy: eh.enemy, point: end, via };
-    }
-    if (ph) {
-      segs.push([o.clone(), ph.hp]);
-      const D = portals.other(ph.P);
-      o.copy(ph.hp).applyMatrix4(ph.P.toOther).addScaledVector(D.normal, 0.03);
-      d.applyMatrix4(ph.P.rotOther).normalize();
-      remain -= ph.t; via = true;
-      continue;
-    }
-    const end = o.clone().addScaledVector(d, tEnd);
-    segs.push([o.clone(), end]);
-    return { segs, point: end, wall, via };
-  }
-  return { segs, via };
-}
-
 function aim() {
   const origin = camera.getWorldPosition(new THREE.Vector3());
   const dir = camera.getWorldDirection(new THREE.Vector3());
@@ -528,17 +541,18 @@ function fire() {
   const { origin, dir } = aim();
   const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-  let hitAny = false;
+  let hitAny = false, killed = false, via = false;
   for (let p = 0; p < w.pellets; p++) {
     const d = dir.clone()
       .addScaledVector(right, (Math.random() - 0.5) * 2 * w.spread)
       .addScaledVector(up, (Math.random() - 0.5) * 2 * w.spread).normalize();
-    const r = trace(origin, d, 200);
+    const r = tracePortals(origin, d, 200, botHit);
     r.segs.forEach(([a, b], k) => addTracer(k === 0 ? muzzlePos() : a, b, w.color));
-    if (r.enemy) {
+    if (r.hit) {
       hitAny = true;
-      burst(r.point, r.enemy.def.color, 5, 3);
-      enemies.damage(r.enemy, w.dmg, r.via);
+      via = via || r.via;
+      burst(r.point, 0xff5a6e, 5, 3);
+      if (game.phase === 'fight' && bot.damage(w.dmg)) killed = true;
     } else if (r.point && r.wall) {
       burst(r.point, w.color, 3, 2);
     }
@@ -546,12 +560,14 @@ function fire() {
   if (hitAny) {
     sfx.hit();
     const ch = $('cross');
-    ch.classList.remove('hit'); void ch.offsetWidth; ch.classList.add('hit');
+    ch.classList.remove('hit', 'kill'); void ch.offsetWidth; ch.classList.add(killed ? 'kill' : 'hit');
   }
+  if (killed) endRound(true, via);
   if (game.ammo[i] <= 0 && game.reserve[i] > 0) reload();
 }
 
 // ---------- Portals ----------
+const _t1 = new THREE.Vector3();
 function ejectPlayer() {
   const P = player.inPortal;
   if (!P) return;
@@ -560,13 +576,13 @@ function ejectPlayer() {
   player.inPortal = null;
 }
 function placePortal(index) {
-  if (game.portalCd > 0) return;
+  if (game.portalCd > 0 || game.phase === 'countdown') return;
   game.portalCd = 0.2;
   camera.updateMatrixWorld();
   const { origin, dir } = aim();
-  ejectPlayer();
-  const res = portals.tryPlace(index, origin, dir);
-  const color = PORTAL_COLORS[index];
+  if (player.inPortal && player.inPortal.pair === myPortals) ejectPlayer();
+  const res = myPortals.tryPlace(index, origin, dir);
+  const color = PLAYER_COLORS[index];
   if (res.point) addTracer(muzzlePos(), res.point, color, 0.2);
   if (res.ok) {
     sfx.portal(index);
@@ -574,7 +590,7 @@ function placePortal(index) {
     game.nextPortal = 1 - index;
   } else {
     sfx.portalFail();
-    showMsg(res.reason, 0.9);
+    toast(res.reason, 0.9);
   }
 }
 
@@ -599,8 +615,9 @@ function moveAxis(ax, delta, exempt) {
 
 const _l = new THREE.Vector3(), _f = new THREE.Vector3();
 function updatePlayer(dt) {
-  const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - stick.y;
-  const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x;
+  const frozen = game.phase === 'countdown' || player.hp <= 0;
+  const f = frozen ? 0 : (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - stick.y;
+  const s = frozen ? 0 : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x;
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   let wx = -sin * f + cos * s, wz = -cos * f - sin * s;
   const wl = Math.hypot(wx, wz);
@@ -610,7 +627,7 @@ function updatePlayer(dt) {
   if (player.onGround) {
     const k = 1 - Math.exp(-12 * dt);
     v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
-    if (keys.Space) { v.y = 8.2; player.onGround = false; }
+    if (keys.Space && !frozen) { v.y = 8.2; player.onGround = false; }
   } else if (wl > 0) {
     // Momentum is kept in the air (useful when leaving a portal).
     const k = 1 - Math.exp(-2.2 * dt);
@@ -619,9 +636,9 @@ function updatePlayer(dt) {
   v.y = Math.max(-40, v.y - 22 * dt);
 
   // Is the player inside the opening of a linked portal?
-  if (player.inPortal && (!player.inPortal.active || !portals.linked)) ejectPlayer();
-  if (!player.inPortal && portals.linked) {
-    for (const P of portals.list) {
+  if (player.inPortal && (!player.inPortal.active || !player.inPortal.pair.linked)) ejectPlayer();
+  if (!player.inPortal) {
+    for (const P of LINKED) {
       const l = P.local(player.pos, _l);
       if (l.z < HX + 0.15 && l.z > -0.2 && Math.abs(l.x) <= PW / 2 - HX + 0.05
         && l.y - HY >= -PH / 2 - 0.4 && l.y + HY <= PH / 2 + 0.15) {
@@ -654,23 +671,22 @@ function updatePlayer(dt) {
         }
       }
       if (l.z < 0.08 && v.dot(P.normal) < -0.01) {
-        const D = portals.other(P);
         player.pos.applyMatrix4(P.toOther);
         v.applyMatrix4(P.rotOther);
         _f.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).applyMatrix4(P.rotOther);
         player.yaw = Math.atan2(-_f.x, -_f.z);
-        player.inPortal = D;
+        player.inPortal = P.other;
         sfx.teleport();
       }
     }
   }
-  if (player.pos.y < -20) { player.pos.set(0, HY + 0.01, 12); v.set(0, 0, 0); player.inPortal = null; }
+  if (player.pos.y < -20) { player.pos.set(0, HY + 0.01, 22); v.set(0, 0, 0); player.inPortal = null; }
 }
 
 function syncCamera() {
   camera.position.set(player.pos.x, player.pos.y + EYE, player.pos.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
-  avatar.position.copy(player.pos);
+  avatar.position.set(player.pos.x, player.pos.y + (BODY_Y - HY), player.pos.z);
   avatar.rotation.y = player.yaw;
   gun.position.set(0.13, -0.12 - game.kick * 0.01, -0.36 + game.kick * 0.04);
   gun.rotation.x = game.kick * 0.12 - (game.reloading > 0 ? 0.6 : 0);
@@ -680,31 +696,36 @@ function syncCamera() {
 const clock = new THREE.Clock();
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 0.05);
-  step(dt);
+  step(Math.min(clock.getDelta(), 0.05));
 }
 function step(dt) {
   game.time += dt;
   if (game.state === 'playing') {
     game.fireCd -= dt; game.portalCd -= dt;
     game.kick = Math.max(0, game.kick - dt * 9);
-    game.hurt = Math.max(0, game.hurt - dt * 2.5);
+    game.hurt = Math.max(0, game.hurt - dt * 1.8);
     if (game.reloading > 0) {
       game.reloading -= dt;
       if (game.reloading <= 0) finishReload();
     }
+    updateFlow(dt);
+  }
+  if (game.state === 'playing') {
     updatePlayer(dt);
     syncCamera();
-    if (game.firing) fire();
-    enemies.update(dt);
-    updateWaves(dt);
+    if (game.firing && game.phase !== 'countdown' && player.hp > 0) fire();
+    bot.update(dt);
     updatePickups(dt);
-    if (game.msgTimer > 0) {
-      game.msgTimer -= dt;
-      if (game.msgTimer <= 0) $('msg').style.opacity = 0;
+    if (game.annT > 0) {
+      game.annT -= dt;
+      if (game.annT <= 0) $('announce').classList.remove('show');
+    }
+    if (toastT > 0) {
+      toastT -= dt;
+      if (toastT <= 0) $('toast').classList.remove('show');
     }
     updateHud();
-  } else if (game.state === 'menu') {
+  } else if (game.state === 'menu' || game.state === 'over') {
     const a = game.time * 0.12;
     camera.position.set(Math.cos(a) * 20, 7, Math.sin(a) * 20);
     camera.lookAt(0, 2, 0);
@@ -714,15 +735,16 @@ function step(dt) {
     updateParticles(dt);
     updateTracers(dt);
   }
-  portals.update(game.time);
-  portals.render(renderer, scene, camera,
-    () => { avatar.visible = game.state !== 'menu'; gun.visible = false; },
-    () => { avatar.visible = false; gun.visible = game.state !== 'menu'; });
-  gun.visible = game.state !== 'menu';
+  const inGame = game.state === 'playing' || game.state === 'paused';
+  portalRenderer.update(game.time);
+  portalRenderer.render(renderer, scene, camera,
+    () => { avatar.visible = inGame; gun.visible = false; },
+    () => { avatar.visible = false; gun.visible = inGame; });
+  gun.visible = inGame;
   renderer.render(scene, camera);
 }
 
 // Hooks for automated tests.
-window.__game = { isTouch, stick, game, player, portals, enemies, camera, step, startGame, placePortal, trace, keys, fire };
+window.__game = { renderer, isTouch, stick, game, player, bot, myPortals, botPortals, camera, step, startMatch, placePortal, keys, fire };
 
 frame();
