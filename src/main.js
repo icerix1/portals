@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { buildWorld, boxes, rayBoxes, pointInBoxes, PADS, ARENA } from './world.js';
+import { initWorld, loadArena, setShift, moverOffset, arena, lights, floorMat, ARENA_COUNT, boxes, rayBoxes, pointInBoxes, ARENA } from './world.js';
 import { PortalPair, PortalRenderer, LINKED, ALL_PORTALS, tracePortals, PW, PH, PLAYER_COLORS, BOT_COLORS } from './portals.js';
-import { Bot, DIFFICULTY, makeFighter, animateFighter, holdWeapon, rayFighter, BODY_Y } from './bot.js';
-import { WEAPONS, weaponIndex, buildWeapon } from './weapons.js';
+import { Bot, DIFFICULTY, STYLES, makeFighter, animateFighter, holdWeapon, rayFighter, BODY_Y } from './bot.js';
+import { WEAPONS, MELEE, weaponIndex, buildWeapon, buildBlade, newInventory } from './weapons.js';
+import { HX, HY, moveAxis, depenetrate, jetpack } from './physics.js';
 import { initAudio, setVolume, sfx, music } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,7 @@ const bump = (x) => (x <= 0 || x >= 1 ? 0 : Math.sin(Math.PI * x));
 
 // ---------- Saved profile and settings ----------
 const save = {
-  difficulty: 'normal', target: 5, events: true, invertY: false,
+  difficulty: 'normal', style: 'random', target: 5, events: true, invertY: false,
   sens: 1, fov: 78, music: 0.5, sfx: 0.8,
   name: 'Player', suit: '#3a6bd8', glow: '#7de3ff', wins: 0, losses: 0,
 };
@@ -31,7 +32,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(save.fov, 1, 0.02, 250);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-buildWorld(scene);
+initWorld(scene);
+loadArena(0);
 const myPortals = new PortalPair(scene, PLAYER_COLORS);
 const botPortals = new PortalPair(scene, BOT_COLORS);
 const portalRenderer = new PortalRenderer();
@@ -50,30 +52,27 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---------- Player ----------
-const HX = 0.35, HY = 0.85, EYE = 0.7;
-const HALF = { x: HX, y: HY, z: HX };
+const EYE = 0.7;
 const player = {
   pos: new THREE.Vector3(), vel: new THREE.Vector3(),
-  yaw: 0, pitch: 0, roll: 0, onGround: false, hp: 100, inPortal: null, stride: 0,
+  yaw: 0, pitch: 0, roll: 0, onGround: false, hp: 100, inPortal: null, stride: 0, airT: 0,
+  fx: { quad: 0, haste: 0, shield: 0 }, // power-ups: seconds left, or shield points
+  jet: { fuel: 1, rest: 0 }, jetSnd: 0, meleeT: 0, meleeCd: 0,
 };
 // Only the sidearm at the start of a round; the rest come from the pads.
-const freshAmmo = () => ({
-  ammo: WEAPONS.map((w, i) => (i === 0 ? w.mag : 0)),
-  reserve: WEAPONS.map((w, i) => (i === 0 ? Infinity : 0)),
-  owned: WEAPONS.map((w, i) => i === 0),
-});
+const freshAmmo = () => { const { ammo, reserve, owned } = newInventory(); return { ammo, reserve, owned }; };
 const game = {
   state: 'gate', // gate | menu | playing | paused | over
   phase: 'countdown', // countdown | fight | roundEnd | replay
   phaseT: 0, round: 0, you: 0, bot: 0, time: 0, lastCount: 0, roundTime: 0,
   weapon: 0, ...freshAmmo(), fireCd: 0, swapT: 0, pumpT: 0,
   firing: false, triggerHeld: false, nextPortal: 0, portalCd: 0, kick: 0,
-  hurt: 0, hurtFrom: null, annT: 0, beat: 0, tab: 'play',
+  hurt: 0, hurtFrom: null, annT: 0, beat: 0, tab: 'play', botStyle: 'trickster', sudden: false,
 };
 const newStats = () => ({ shots: 0, hits: 0, dealt: 0, taken: 0, portals: 0, trips: 0, time: 0 });
 let stats = newStats();
 // Things the current event changes; the bot reads it too.
-const env = { gravity: 22, invert: false, sight: 80, aimMul: 1 };
+const env = { gravity: 22, invert: false, sight: 80, aimMul: 1, ice: false, lava: false };
 
 // The player's body: shown in the lobby, through portals and in the replay.
 const avatar = makeFighter(save.suit, save.glow);
@@ -97,6 +96,9 @@ const views = WEAPONS.map((w) => {
   return m;
 });
 camera.add(gun);
+const blade = buildBlade();
+blade.visible = false;
+camera.add(blade);
 const muzzle = new THREE.PointLight(0xffffff, 0, 12, 2);
 muzzle.position.set(0.2, -0.1, -0.8);
 camera.add(muzzle);
@@ -169,86 +171,144 @@ function updateTracers(dt) {
   }
 }
 
-// ---------- Weapon and health pads ----------
+// ---------- Pads: weapons, health and power-ups ----------
 const HEALTH_COLOR = 0x5dff8a;
+const POWERS = {
+  quad: { name: 'Double damage', short: 'Damage ×2', color: 0xff5ad1, time: 12 },
+  haste: { name: 'Haste', short: 'Haste', color: 0xffe14b, time: 12 },
+  shield: { name: 'Shield', short: 'Shield', color: 0x6bc8ff, time: 0 },
+};
 const padGroup = new THREE.Group();
 padGroup.visible = false;
 scene.add(padGroup);
-const pads = PADS.map((def) => {
-  const isHealth = def.kind === 'health';
-  const color = isHealth ? HEALTH_COLOR : WEAPONS[weaponIndex(def.kind)].color;
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.95, 0.08, 20), new THREE.MeshLambertMaterial({ color: 0x1b1f2a }));
-  base.position.set(def.p[0], def.p[1] + 0.04, def.p[2]);
-  const ringMat = new THREE.MeshBasicMaterial({ color });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.04, 6, 28), ringMat);
-  ring.rotation.x = Math.PI / 2;
-  ring.position.set(def.p[0], def.p[1] + 0.1, def.p[2]);
-  let item;
-  if (isHealth) {
-    item = new THREE.Group();
-    const m = new THREE.MeshBasicMaterial({ color });
-    item.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.16), m), new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), m));
-  } else {
-    item = buildWeapon(def.kind);
-    item.scale.setScalar(1.7);
+let pads = [];
+// Rebuilds the pads for the arena that was just loaded.
+function buildPads() {
+  while (padGroup.children.length) padGroup.remove(padGroup.children[0]);
+  pads = arena.pads.map((def) => {
+    const kind = def.kind;
+    const color = new THREE.Color(kind === 'health' ? HEALTH_COLOR : kind === 'power' ? 0xffffff : WEAPONS[weaponIndex(kind)].color);
+    const holder = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.95, 0.08, 20), new THREE.MeshLambertMaterial({ color: 0x1b1f2a }));
+    base.position.y = 0.04;
+    const ringMat = new THREE.MeshBasicMaterial({ color });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.04, 6, 28), ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.1;
+    let item;
+    if (kind === 'health') {
+      item = new THREE.Group();
+      const m = new THREE.MeshBasicMaterial({ color });
+      item.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.16), m), new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), m));
+    } else if (kind === 'power') {
+      item = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 0), new THREE.MeshBasicMaterial({ color }));
+    } else {
+      item = buildWeapon(kind);
+      item.scale.setScalar(1.7);
+    }
+    item.position.y = 1.0;
+    holder.add(base, ring, item);
+    holder.position.fromArray(def.p);
+    padGroup.add(holder);
+    // Power-ups take a while to appear; everything else starts ready.
+    return { def, kind, color, ringMat, item, holder, wait: kind === 'power' ? 12 : 0, power: null, ready: false, x: def.p[0], y: def.p[1], z: def.p[2] };
+  });
+}
+const _po = new THREE.Vector3();
+function onPad(body, p) {
+  const dx = body.pos.x - p.x, dz = body.pos.z - p.z;
+  return dx * dx + dz * dz < 1.5 && Math.abs(body.pos.y - HY - p.y) < 1.3;
+}
+// Gives the pad's contents to the player or the bot. False if they have no use for it.
+function takePad(p, isBot) {
+  const body = isBot ? bot : player, inv = isBot ? bot.inv : game, fx = body.fx;
+  const who = isBot ? '<b class="bot">Bot</b>' : `<b class="you">${esc(save.name)}</b>`;
+  if (p.kind === 'health') {
+    if (body.hp >= 100) return false;
+    body.hp = Math.min(100, body.hp + 40);
+    if (!isBot) { feed('<b>+40</b> health'); sfx.pickup(); }
+    p.wait = 20;
+    return true;
   }
-  item.position.set(def.p[0], def.p[1] + 1.0, def.p[2]);
-  padGroup.add(base, ring, item);
-  return { def, isHealth, color: new THREE.Color(color), ringMat, item, wait: 0 };
-});
-function resetPads() {
-  for (const p of pads) p.wait = 0;
+  if (p.kind === 'power') {
+    const def = POWERS[p.power];
+    if (p.power === 'shield') fx.shield = 50; else fx[p.power] = def.time;
+    feed(`${who} took <b>${def.name}</b>`, 'evt');
+    sfx.power();
+    p.wait = 30; p.power = null;
+    return true;
+  }
+  const i = weaponIndex(p.kind), w = WEAPONS[i];
+  if (!inv.owned[i]) {
+    inv.owned[i] = true;
+    inv.ammo[i] = w.mag;
+    inv.reserve[i] = w.give;
+    feed(isBot ? `${who} picked up <b>${w.name}</b>` : `Picked up <b>${w.name}</b>`);
+    if (!isBot && game.weapon === 0 && !rl.on) setWeapon(i);
+  } else if (inv.reserve[i] < w.give * 2) {
+    inv.reserve[i] = Math.min(w.give * 2, inv.reserve[i] + w.give);
+    if (!isBot) feed(`<b>${w.name}</b> ammo`);
+  } else return false;
+  if (!isBot) sfx.weaponPickup();
+  p.wait = 14;
+  return true;
 }
 function updatePads(dt) {
   for (const p of pads) {
-    if (p.wait > 0) p.wait -= dt;
-    const ready = p.wait <= 0;
-    p.item.visible = ready;
-    p.ringMat.color.copy(p.color).multiplyScalar(ready ? 1 : 0.22);
-    if (!ready) continue;
-    p.item.rotation.y += dt * 1.6;
-    p.item.position.y = p.def.p[1] + 1.0 + Math.sin(game.time * 2 + p.def.p[0]) * 0.08;
-    const dx = player.pos.x - p.def.p[0], dz = player.pos.z - p.def.p[2];
-    if (dx * dx + dz * dz > 1.5 || Math.abs(player.pos.y - HY - p.def.p[1]) > 1.3) continue;
-    if (game.phase !== 'fight') continue;
-    if (p.isHealth) {
-      if (player.hp >= 100) continue;
-      player.hp = Math.min(100, player.hp + 40);
-      feed('<b>+40</b> health');
-      sfx.pickup();
-      p.wait = 20;
-    } else {
-      const i = weaponIndex(p.def.kind), w = WEAPONS[i];
-      if (!game.owned[i]) {
-        game.owned[i] = true;
-        game.ammo[i] = w.mag;
-        game.reserve[i] = w.give;
-        feed(`Picked up <b>${w.name}</b>`);
-        if (game.weapon === 0 && !rl.on) setWeapon(i);
-      } else if (game.reserve[i] < w.give * 2) {
-        game.reserve[i] = Math.min(w.give * 2, game.reserve[i] + w.give);
-        feed(`<b>${w.name}</b> ammo`);
-      } else continue;
-      sfx.weaponPickup();
-      p.wait = 14;
+    if (p.def.on !== undefined) {
+      // This pad sits on a piece of the arena that moves.
+      moverOffset(p.def.on, _po);
+      p.x = p.def.p[0] + _po.x; p.y = p.def.p[1] + _po.y; p.z = p.def.p[2] + _po.z;
+      p.holder.position.set(p.x, p.y, p.z);
     }
-    burst(p.item.position, p.color.getHex(), 18, 4);
+    if (p.wait > 0) p.wait -= dt;
+    p.ready = p.wait <= 0;
+    if (p.ready && p.kind === 'power' && !p.power) {
+      const keys3 = Object.keys(POWERS);
+      p.power = keys3[Math.floor(Math.random() * keys3.length)];
+      p.color.set(POWERS[p.power].color);
+      p.item.material.color.copy(p.color);
+    }
+    p.item.visible = p.ready;
+    p.ringMat.color.copy(p.color).multiplyScalar(p.ready ? 1 : 0.22);
+    if (!p.ready) continue;
+    p.item.rotation.y += dt * 1.6;
+    p.item.position.y = 1.0 + Math.sin(game.time * 2 + p.x) * 0.08;
+    if (game.phase !== 'fight') continue;
+    if ((onPad(player, p) && takePad(p, false)) || (bot.alive && onPad(bot, p) && takePad(p, true))) {
+      burst(_po.set(p.x, p.y + 1, p.z), p.color.getHex(), 18, 4);
+    }
   }
 }
 
 // ---------- Bot ----------
-function hurtPlayer(n, from) {
+function hurtPlayer(n, from, weaponName = 'Pulse rifle') {
   if (game.state !== 'playing' || game.phase !== 'fight') return;
+  if (player.fx.shield > 0) {
+    // The shield soaks damage first.
+    const soak = Math.min(player.fx.shield, n);
+    player.fx.shield -= soak; n -= soak;
+  }
   player.hp -= n;
   stats.taken += n;
   game.hurt = 1;
   game.hurtFrom = from.clone();
   sfx.hurt();
-  if (player.hp <= 0) endRound(false, false, 'Pulse rifle');
+  if (player.hp <= 0) endRound(false, false, weaponName);
+}
+// Damage to the bot from anything that is not a direct shot.
+function hurtBot(n, weaponName, via = false) {
+  if (game.phase !== 'fight' || !bot.alive) return false;
+  stats.dealt += Math.min(n, Math.max(0, bot.hp));
+  const killed = bot.damage(n);
+  if (killed) endRound(true, via, weaponName);
+  return killed;
 }
 const playerHit = (o, d, t) => rayFighter(o, d, t, player.pos);
 const bot = new Bot({
   scene, player, pair: botPortals, env, burst,
+  pads: () => pads,
+  grenade: (o, d) => launchGrenade(o, d, 'bot'),
   trace: (o, d) => tracePortals(o, d, 200, playerHit),
   tracer: (a, b, color) => addTracer(a, b, color, 0.14),
   canAct: () => game.state === 'playing' && game.phase === 'fight',
@@ -313,6 +373,11 @@ function updateHud() {
   }
   $('reload-ui').classList.toggle('hidden', !rl.on);
   if (rl.on) $('reload-fill').style.width = `${reloadProgress() * 100}%`;
+  $('jet-fill').style.width = `${player.jet.fuel * 100}%`;
+  $('jet').classList.toggle('low', player.jet.fuel < 0.2);
+  const fx = player.fx;
+  const buffs = [fx.shield > 0 ? `Shield ${Math.ceil(fx.shield)}` : '', fx.quad > 0 ? `Damage ×2 · ${Math.ceil(fx.quad)}s` : '', fx.haste > 0 ? `Haste · ${Math.ceil(fx.haste)}s` : ''].filter(Boolean).join('   ');
+  if ($('buffs').textContent !== buffs) $('buffs').textContent = buffs;
   $('s-you').textContent = game.you;
   $('s-bot').textContent = game.bot;
   pips($('pips-you'), game.you);
@@ -365,7 +430,7 @@ function drawRadar() {
   for (const p of pads) {
     g.fillStyle = `#${p.color.getHexString()}`;
     g.globalAlpha = p.wait <= 0 ? 1 : 0.25;
-    g.fillRect(p.def.p[0] - 0.7, p.def.p[2] - 0.7, 1.4, 1.4);
+    g.fillRect(p.x - 0.7, p.z - 0.7, 1.4, 1.4);
   }
   g.globalAlpha = 1;
   for (const P of ALL_PORTALS) {
@@ -391,20 +456,63 @@ const EVENTS = [
   { id: 'lowgrav', name: 'Low gravity', hint: 'Jump high, fall slow', dur: 13 },
   { id: 'fog', name: 'Fog bank', hint: 'Nobody can see far', dur: 13 },
   { id: 'storm', name: 'Portal storm', hint: 'Every portal keeps moving', dur: 11 },
+  { id: 'lava', name: 'The floor is lava', hint: 'Get off the ground', dur: 11 },
+  { id: 'ice', name: 'Black ice', hint: 'The floor is slippery', dur: 12 },
+  { id: 'dark', name: 'Blackout', hint: 'Lights out', dur: 12 },
+  { id: 'bolts', name: 'Lightning', hint: 'Stay out of the rings', dur: 11 },
 ];
-const ev = { next: 0, warn: 0, active: null, pending: null, last: null, t: 0, tick: 0, fog: 0 };
+const ev = { next: 0, warn: 0, active: null, pending: null, last: null, t: 0, tick: 0, fog: 0, dark: 0, lava: 0 };
 const FOG_CLEAR = new THREE.Color(0x05070d), FOG_THICK = new THREE.Color(0x1b2533);
 function applyEvent(e) {
   const id = e ? e.id : null;
   env.invert = id === 'invert';
   env.gravity = id === 'lowgrav' ? 6.5 : 22;
-  env.sight = id === 'fog' ? 15 : 80;
+  env.sight = id === 'fog' ? 15 : (id === 'dark' ? 20 : 80);
   env.aimMul = id === 'invert' ? 1.9 : 1;
+  env.ice = id === 'ice';
+  env.lava = id === 'lava';
 }
 function resetEvents() {
   ev.active = ev.pending = null;
   ev.next = 9 + Math.random() * 6;
   applyEvent(null);
+}
+// Lightning: a ring on the ground warns where each bolt will land.
+const strikes = [];
+const RING_GEO = new THREE.TorusGeometry(2.6, 0.07, 6, 36);
+const RING_MAT = new THREE.MeshBasicMaterial({ color: 0xffe14b });
+function addStrike() {
+  const who = Math.random() < 0.5 ? player : bot;
+  const a = Math.random() * 6.283, r = Math.random() * 5;
+  const x = clampN(who.pos.x + Math.cos(a) * r, -ARENA + 3, ARENA - 3), z = clampN(who.pos.z + Math.sin(a) * r, -ARENA + 3, ARENA - 3);
+  const down = rayBoxes(new THREE.Vector3(x, 8.5, z), new THREE.Vector3(0, -1, 0), 12);
+  const y = down ? 8.5 - down.t : 0;
+  const mesh = new THREE.Mesh(RING_GEO, RING_MAT);
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.set(x, y + 0.08, z);
+  scene.add(mesh);
+  strikes.push({ x, y, z, t: 1.0, mesh });
+}
+function clearStrikes() {
+  for (const s of strikes) scene.remove(s.mesh);
+  strikes.length = 0;
+}
+function updateStrikes(dt) {
+  for (let i = strikes.length - 1; i >= 0; i--) {
+    const s = strikes[i];
+    s.t -= dt;
+    s.mesh.scale.setScalar(0.25 + 0.75 * (1 - Math.max(0, s.t)));
+    if (s.t > 0) continue;
+    scene.remove(s.mesh);
+    strikes.splice(i, 1);
+    const ground = new THREE.Vector3(s.x, s.y, s.z);
+    for (let k = 0; k < 3; k++) addTracer(new THREE.Vector3(s.x + Math.random() * 2 - 1, 30, s.z + Math.random() * 2 - 1), ground, 0xfff3a0, 0.3);
+    burst(ground, 0xffe14b, 40, 8);
+    sfx.thunder();
+    const hit = (b) => Math.hypot(b.pos.x - s.x, b.pos.z - s.z) < 2.7 && b.pos.y - HY > s.y - 1.5;
+    if (hit(player)) hurtPlayer(28, ground, 'Lightning');
+    if (hit(bot)) hurtBot(28, 'Lightning');
+  }
 }
 // Portal storm: every placed portal jumps to a random wall.
 function shufflePortals() {
@@ -431,9 +539,29 @@ function updateEvents(dt) {
   scene.fog.far = 110 - 92 * ev.fog;
   scene.fog.color.copy(FOG_CLEAR).lerp(FOG_THICK, ev.fog);
   scene.background.copy(scene.fog.color);
+  // So do the blackout (every light dims) and the glow of a lava floor.
+  const kf = 1 - Math.exp(-3 * dt);
+  ev.dark += ((ev.active && ev.active.id === 'dark' ? 1 : 0) - ev.dark) * kf;
+  for (const l of lights) l.light.intensity = l.base * (1 - 0.92 * ev.dark);
+  ev.lava += ((ev.active && ev.active.id === 'lava' ? 1 : 0) - ev.lava) * kf;
+  floorMat.emissive.setRGB(0.95 * ev.lava, 0.2 * ev.lava, 0.02 * ev.lava);
+  updateStrikes(dt);
   if (!save.events || game.state !== 'playing' || game.phase !== 'fight') return;
   if (ev.active) {
     ev.t -= dt;
+    if (ev.active.id === 'bolts') {
+      ev.tick -= dt;
+      if (ev.tick <= 0) { ev.tick = 1.0; addStrike(); }
+    }
+    if (ev.active.id === 'lava') {
+      // Standing on the arena floor burns; any box above it is safe.
+      ev.tick -= dt;
+      if (ev.tick <= 0) {
+        ev.tick = 0.5;
+        if (player.onGround && player.pos.y - HY < 0.3) hurtPlayer(6, new THREE.Vector3(player.pos.x, -1, player.pos.z), 'The floor');
+        if (bot.onGround && bot.feet < 0.3) hurtBot(6, 'The floor');
+      }
+    }
     if (ev.active.id === 'storm') {
       ev.tick -= dt;
       if (ev.tick <= 0) { ev.tick = 2.6; shufflePortals(); }
@@ -449,7 +577,7 @@ function updateEvents(dt) {
     ev.warn -= dt;
     if (ev.warn <= 0) {
       ev.active = ev.pending; ev.pending = null;
-      ev.t = ev.active.dur; ev.tick = 0.4;
+      ev.t = ev.active.dur; ev.tick = ev.active.id === 'lava' ? 1.2 : 0.4;
       applyEvent(ev.active);
       feed(`Event · <b>${ev.active.name}</b>`, 'evt');
       sfx.event();
@@ -466,24 +594,60 @@ function updateEvents(dt) {
   }
 }
 
+// ---------- Arena shift ----------
+// Every so often the marked pieces of the arena slide or rise to their other
+// position. Portals on them close, and whoever is in the way gets pushed.
+const shiftS = { next: 18, dir: 1, moving: false };
+function resetShift() { shiftS.next = 16 + Math.random() * 8; shiftS.dir = 1; shiftS.moving = false; }
+function updateShift(dt) {
+  if (game.phase !== 'fight' || !arena.movers.length) return;
+  if (!shiftS.moving) {
+    shiftS.next -= dt;
+    if (shiftS.next > 0) return;
+    shiftS.moving = true;
+    const onMover = (b) => b.mover;
+    if (player.inPortal && player.inPortal.box && player.inPortal.box.mover) ejectPlayer();
+    myPortals.closeOn(onMover); botPortals.closeOn(onMover);
+    announce('Arena shift', arena.name, 1.6);
+    feed('The arena is <b>shifting</b>', 'evt');
+    sfx.shift();
+    return;
+  }
+  const t = clampN(arena.shift + shiftS.dir * dt / 2.4, 0, 1);
+  setShift(t);
+  if (t === 0 || t === 1) {
+    shiftS.moving = false;
+    shiftS.dir = -shiftS.dir;
+    shiftS.next = 20 + Math.random() * 10;
+    bot.rebuild();
+  }
+}
+
 // ---------- Game flow ----------
 function startRound() {
   game.round++;
-  game.phase = 'countdown'; game.phaseT = 3; game.lastCount = 4; game.roundTime = 0;
+  game.phase = 'countdown'; game.phaseT = 3; game.lastCount = 4; game.roundTime = 0; game.sudden = false;
   myPortals.clear(); botPortals.clear();
   clearGrenades();
+  clearStrikes();
   resetEvents();
-  resetPads();
+  // Arenas take turns, one per round.
+  loadArena((game.round - 1) % ARENA_COUNT);
+  buildPads();
+  bot.rebuild();
+  resetShift();
   rl.on = false;
   rec.frames.length = 0; rec.fx.length = 0;
-  player.pos.set(0, HY + 0.01, 22);
+  player.pos.set(arena.spawn.player[0], HY + 0.01, arena.spawn.player[1]);
   player.vel.set(0, 0, 0);
   player.yaw = 0; player.pitch = 0; player.roll = 0; player.hp = 100; player.inPortal = null;
+  player.fx.quad = player.fx.haste = player.fx.shield = 0;
+  player.jet.fuel = 1; player.meleeT = 0;
   bot.diff = DIFFICULTY[save.difficulty];
-  bot.reset(0, -22);
+  bot.reset(arena.spawn.bot[0], arena.spawn.bot[1], STYLES[game.botStyle]);
   Object.assign(game, { ...freshAmmo(), fireCd: 0, firing: false, nextPortal: 0, hurt: 0, hurtFrom: null });
   setWeapon(0, true);
-  announce(`Round ${game.round}`, `First to ${save.target}`, 1.2);
+  announce(`Round ${game.round}`, `${arena.name} · first to ${save.target}`, 1.2);
 }
 function showScreen(name) {
   for (const id of ['gate', 'menu', 'over', 'pause']) $(id).classList.toggle('hidden', id !== name);
@@ -496,7 +660,9 @@ function startMatch() {
   Object.assign(game, { you: 0, bot: 0, round: 0, state: 'playing' });
   $('feed').innerHTML = '';
   $('n-you').textContent = save.name;
-  $('diff-tag').textContent = save.difficulty;
+  const styles = Object.keys(STYLES);
+  game.botStyle = save.style === 'random' ? styles[Math.floor(Math.random() * styles.length)] : save.style;
+  $('diff-tag').textContent = `${STYLES[game.botStyle].name} · ${save.difficulty}`;
   myPortals.clear();
   padGroup.visible = true;
   music.set('fight');
@@ -572,6 +738,14 @@ function updateFlow(dt) {
   } else if (game.phase === 'fight') {
     game.roundTime += dt;
     stats.time += dt;
+    // A round that drags on is settled by the next hit.
+    if (!game.sudden && game.roundTime > 80) {
+      game.sudden = true;
+      player.hp = Math.min(player.hp, 1); bot.hp = Math.min(bot.hp, 1);
+      player.fx.shield = 0; bot.fx.shield = 0;
+      announce('Sudden death', 'The next hit wins', 2);
+      sfx.warn();
+    }
   } else if (game.phase === 'roundEnd' && game.phaseT <= 0) {
     if (!startReplay()) afterRound();
   }
@@ -589,8 +763,11 @@ function enterLobby() {
   bot.mesh.visible = false;
   padGroup.visible = false;
   clearGrenades();
+  clearStrikes();
   resetEvents();
   botPortals.clear();
+  myPortals.clear();
+  if (arena.index !== 0 || arena.shift !== 0) { loadArena(0); buildPads(); bot.rebuild(); }
   // Two portals on the pillars behind the character, as a backdrop.
   myPortals.clear();
   myPortals.tryPlace(0, new THREE.Vector3(-9, 1.6, 0), new THREE.Vector3(0, 0, -1));
@@ -732,7 +909,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // ---------- Menu ----------
-const OPTION_VALUES = { difficulty: Object.keys(DIFFICULTY), target: [3, 5, 7], events: [true, false], invertY: [true, false] };
+const OPTION_VALUES = { difficulty: Object.keys(DIFFICULTY), style: ['random', ...Object.keys(STYLES)], target: [3, 5, 7], events: [true, false], invertY: [true, false] };
 function refreshProfile() {
   $('prof-name').textContent = save.name;
   $('plate-name').textContent = save.name;
@@ -824,6 +1001,7 @@ window.addEventListener('keydown', (e) => {
     myPortals.clear();
     sfx.portalFail();
   } else if (e.code === 'KeyR') reload();
+  else if (e.code === 'KeyV') melee();
   else if (/^Digit[1-5]$/.test(e.code)) setWeapon(Number(e.code[5]) - 1);
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
 });
@@ -839,7 +1017,8 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) lock();
   if (game.phase === 'replay') { finishReplay(); return; }
   if (e.button === 0) { game.firing = true; game.triggerHeld = false; }
-  if (e.button === 2) placePortal(game.nextPortal);
+  if (e.button === 1) { melee(); e.preventDefault(); }
+  if (e.button === 2) placePortal(game.nextPortal, false);
 });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) game.firing = false; });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -878,6 +1057,7 @@ if (isTouch) {
       } else if (act === 'p0') placePortal(0);
       else if (act === 'p1') placePortal(1);
       else if (act === 'reload') reload();
+      else if (act === 'melee') melee();
       else if (act === 'swap') cycleWeapon(1);
       else if (act === 'pause') pauseGame();
       else if (t.clientX < window.innerWidth / 2 && !stick.active) {
@@ -1022,7 +1202,15 @@ function poseGun(dt) {
   }
   if (w.id === 'shotgun') rack = Math.max(rack, bump(1 - game.pumpT / 0.45));
   if (w.id === 'pistol') rack = Math.max(rack, game.kick);
-  const swap = smooth(game.swapT / 0.3);
+  // The blade: the gun dips out of the way while it sweeps across.
+  player.meleeT = Math.max(0, player.meleeT - dt);
+  const sw = player.meleeT > 0 ? 1 - player.meleeT / 0.28 : -1;
+  blade.visible = sw >= 0;
+  if (sw >= 0) {
+    blade.position.set(0.34 - sw * 0.5, -0.16 - Math.sin(sw * Math.PI) * 0.04, -0.34);
+    blade.rotation.set(0.2, 1.0 - sw * 2.0, -0.5);
+  }
+  const swap = Math.max(smooth(game.swapT / 0.3), sw >= 0 ? Math.sin(sw * Math.PI) * 0.9 : 0);
   const speed = Math.hypot(player.vel.x, player.vel.z);
   const bob = player.onGround ? Math.sin(player.stride * 2.9) * Math.min(1, speed / 7) : 0;
   gun.position.set(0.17 + bob * 0.006, -0.17 - drop * 0.09 - swap * 0.22 - Math.abs(bob) * 0.008 - game.kick * 0.008, -0.42 + game.kick * 0.045);
@@ -1031,6 +1219,26 @@ function poseGun(dt) {
   u.mag.position.y -= magOut * (w.id === 'shotgun' ? 0.12 : 0.32);
   u.slide.position.copy(u.slideRest);
   u.slide.position.z += rack * (w.id === 'shotgun' ? 0.09 : 0.05);
+}
+
+// Secondary attack: a quick hit with the blade at arm's length.
+function melee() {
+  if (game.state !== 'playing' || game.phase !== 'fight' || player.meleeCd > 0 || player.hp <= 0) return;
+  player.meleeCd = MELEE.cooldown;
+  player.meleeT = 0.28;
+  rl.on = false;
+  game.fireCd = Math.max(game.fireCd, 0.3);
+  sfx.slash();
+  camera.updateMatrixWorld();
+  const { origin, dir } = aim();
+  const to = bot.pos.clone().sub(origin);
+  const d = to.length();
+  to.normalize();
+  if (!bot.alive || d > MELEE.range || to.dot(dir) < 0.5 || rayBoxes(origin, to, d, true)) return;
+  stats.shots++; stats.hits++;
+  burst(bot.pos, MELEE.color, 22, 5);
+  bot.vel.addScaledVector(to, 9);
+  hitMarker(hurtBot(MELEE.dmg * (player.fx.quad > 0 ? 2 : 1), MELEE.name));
 }
 
 function aim() {
@@ -1071,7 +1279,7 @@ function fire() {
   camera.updateMatrixWorld();
   const { origin, dir } = aim();
   if (w.grenade) {
-    launchGrenade(origin, dir);
+    launchGrenade(origin, dir, 'player');
   } else {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -1087,8 +1295,9 @@ function fire() {
         via = via || r.via;
         burst(r.point, 0xff5a4a, w.rail ? 24 : 5, 3);
         if (game.phase === 'fight') {
-          stats.dealt += Math.min(w.dmg, Math.max(0, bot.hp));
-          if (bot.damage(w.dmg)) killed = true;
+          const dmg = w.dmg * (player.fx.quad > 0 ? 2 : 1);
+          stats.dealt += Math.min(dmg, Math.max(0, bot.hp));
+          if (bot.damage(dmg)) killed = true;
         }
       } else if (r.point && r.wall) {
         burst(r.point, w.color, w.rail ? 14 : 3, 2);
@@ -1106,12 +1315,12 @@ const grenades = [];
 const G_GEO = new THREE.SphereGeometry(0.15, 10, 8);
 const G_MAT = new THREE.MeshBasicMaterial({ color: WEAPONS[weaponIndex('launcher')].color });
 const BLAST = 5.5;
-function launchGrenade(origin, dir) {
+function launchGrenade(origin, dir, owner) {
   const mesh = new THREE.Mesh(G_GEO, G_MAT);
   const pos = origin.clone().addScaledVector(dir, 0.5);
   mesh.position.copy(pos);
   scene.add(mesh);
-  grenades.push({ pos, vel: dir.clone().multiplyScalar(24).add(new THREE.Vector3(0, 3, 0)), fuse: 1.7, mesh, via: false });
+  grenades.push({ pos, vel: dir.clone().multiplyScalar(24).add(new THREE.Vector3(0, 3, 0)), fuse: 1.7, mesh, via: false, owner });
 }
 function clearGrenades() {
   for (const g of grenades) scene.remove(g.mesh);
@@ -1124,14 +1333,14 @@ function explode(g) {
   burst(g.pos, 0xffc66b, 40, 5);
   sfx.boom();
   if (game.phase !== 'fight') return;
+  const mine = g.owner === 'player';
   const db = g.pos.distanceTo(bot.pos);
-  if (bot.alive && db < BLAST) {
-    const dmg = WEAPONS[weaponIndex('launcher')].dmg * (1 - db / BLAST) + 12;
+  if (mine && bot.alive && db < BLAST) {
+    const dmg = (WEAPONS[weaponIndex('launcher')].dmg * (1 - db / BLAST) + 12) * (player.fx.quad > 0 ? 2 : 1);
     stats.hits++;
-    stats.dealt += Math.min(dmg, Math.max(0, bot.hp));
-    const killed = bot.damage(dmg);
+    const killed = hurtBot(dmg, 'Grenade launcher', g.via);
     hitMarker(killed);
-    if (killed) { endRound(true, g.via, 'Grenade launcher'); return; }
+    if (killed) return;
   }
   const dp = g.pos.distanceTo(player.pos);
   if (dp < BLAST) {
@@ -1141,7 +1350,7 @@ function explode(g) {
     push.y += 0.6;
     player.vel.addScaledVector(push.normalize(), 13 * f);
     player.onGround = false;
-    hurtPlayer(32 * f, g.pos);
+    hurtPlayer(mine ? 32 * f : (70 * f + 8) * bot.diff.dmg * (bot.fx.quad > 0 ? 2 : 1), g.pos, 'Grenade launcher');
   }
 }
 const _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(), _g3 = new THREE.Vector3();
@@ -1175,7 +1384,8 @@ function updateGrenades(dt) {
     }
     g.pos.copy(np);
     g.mesh.position.copy(np);
-    if (g.fuse <= 0 || (bot.alive && g.pos.distanceTo(bot.pos) < 1.0)) explode(g);
+    const target = g.owner === 'player' ? (bot.alive ? bot.pos : null) : player.pos;
+    if (g.fuse <= 0 || (target && g.pos.distanceTo(target) < 1.0)) explode(g);
   }
 }
 
@@ -1193,9 +1403,19 @@ function ejectPlayer() {
   if (z < hn + 0.02) player.pos.addScaledVector(P.normal, hn + 0.02 - z);
   player.inPortal = null;
 }
-function placePortal(index) {
+// Pressing a portal's own button while it is open closes it (`toggle`).
+// The alternate button always places or moves the next one.
+function placePortal(index, toggle = true) {
   if (game.portalCd > 0 || game.phase !== 'fight') return;
   game.portalCd = 0.2;
+  if (toggle && myPortals.list[index].active) {
+    if (player.inPortal && player.inPortal.pair === myPortals) ejectPlayer();
+    myPortals.close(index);
+    game.nextPortal = index;
+    sfx.portalFail();
+    toast(`Portal ${index + 1} closed`, 0.8);
+    return;
+  }
   camera.updateMatrixWorld();
   const { origin, dir } = aim();
   if (player.inPortal && player.inPortal.pair === myPortals) ejectPlayer();
@@ -1214,39 +1434,6 @@ function placePortal(index) {
 }
 
 // ---------- Player physics ----------
-function moveAxis(ax, delta, exempt) {
-  if (!delta) return;
-  const p = player.pos;
-  p[ax] += delta;
-  for (const b of boxes) {
-    if (b === exempt) continue;
-    if (p.x + HX > b.min.x && p.x - HX < b.max.x && p.y + HY > b.min.y && p.y - HY < b.max.y
-      && p.z + HX > b.min.z && p.z - HX < b.max.z) {
-      if (delta > 0) p[ax] = b.min[ax] - HALF[ax] - 1e-4;
-      else {
-        p[ax] = b.max[ax] + HALF[ax] + 1e-4;
-        if (ax === 'y') player.onGround = true;
-      }
-      player.vel[ax] = 0;
-    }
-  }
-}
-// Pushes the body out of anything it ended up inside (after a portal exit,
-// an explosion, a portal that moved...). Moves along the shallowest axis.
-function depenetrate(exempt) {
-  const p = player.pos;
-  for (const b of boxes) {
-    if (b === exempt) continue;
-    const ox = Math.min(p.x + HX - b.min.x, b.max.x - p.x + HX);
-    const oy = Math.min(p.y + HY - b.min.y, b.max.y - p.y + HY);
-    const oz = Math.min(p.z + HX - b.min.z, b.max.z - p.z + HX);
-    if (ox <= 0.002 || oy <= 0.002 || oz <= 0.002) continue;
-    if (oy <= ox && oy <= oz) p.y += p.y > (b.min.y + b.max.y) / 2 ? oy : -oy;
-    else if (ox <= oz) p.x += p.x > (b.min.x + b.max.x) / 2 ? ox : -ox;
-    else p.z += p.z > (b.min.z + b.max.z) / 2 ? oz : -oz;
-  }
-}
-
 const _l = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 // Keeps the body inside the opening of portal P. `strict` also limits the
@@ -1289,11 +1476,13 @@ function updatePlayer(dt) {
   let wx = -sin * f + cos * s, wz = -cos * f - sin * s;
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
-  const speed = keys.ShiftLeft || keys.ShiftRight ? 10.5 : (stick.active ? 9 : 7);
+  const speed = (keys.ShiftLeft || keys.ShiftRight ? 10.5 : (stick.active ? 9 : 7)) * (player.fx.haste > 0 ? 1.35 : 1);
   const v = player.vel;
   const wasGround = player.onGround, fall = v.y;
+  player.airT = player.onGround ? 0 : player.airT + dt;
+  player.fx.quad = Math.max(0, player.fx.quad - dt); player.fx.haste = Math.max(0, player.fx.haste - dt);
   if (player.onGround) {
-    const k = 1 - Math.exp(-12 * dt);
+    const k = 1 - Math.exp(-(env.ice ? 1.3 : 12) * dt);
     v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
     if (keys.Space && !frozen) { v.y = 8.2; player.onGround = false; sfx.jump(); }
   } else if (wl > 0) {
@@ -1301,7 +1490,15 @@ function updatePlayer(dt) {
     const k = 1 - Math.exp(-2.2 * dt);
     v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
   }
+  // Jetpack: keep the jump button held once in the air. Fuel comes back by itself.
+  if (jetpack(player.jet, keys.Space && !frozen && player.airT > 0.16, dt)) {
+    v.y = Math.min(v.y + 34 * dt, 5.5);
+    player.jetSnd -= dt;
+    if (player.jetSnd <= 0) { player.jetSnd = 0.08; sfx.jet(); }
+    burst(_t1.set(player.pos.x, player.pos.y - 0.7, player.pos.z), 0xffc23b, 1, 2);
+  }
   v.y = Math.max(-40, v.y - env.gravity * dt);
+  if (player.pos.y > 8 && v.y > 0) v.y = 0; // nobody flies over the outer walls
 
   // Is the player inside the opening of a linked portal?
   if (player.inPortal && (!player.inPortal.active || !player.inPortal.pair.linked)) ejectPlayer();
@@ -1319,11 +1516,11 @@ function updatePlayer(dt) {
     }
   }
   const exempt = player.inPortal ? player.inPortal.box : null;
-  depenetrate(exempt);
-  moveAxis('x', v.x * dt, exempt);
-  moveAxis('z', v.z * dt, exempt);
   player.onGround = false;
-  moveAxis('y', v.y * dt, exempt);
+  depenetrate(player, exempt);
+  moveAxis(player, 'x', v.x * dt, exempt);
+  moveAxis(player, 'z', v.z * dt, exempt);
+  moveAxis(player, 'y', v.y * dt, exempt);
 
   if (player.inPortal) {
     const P = player.inPortal;
@@ -1347,7 +1544,7 @@ function updatePlayer(dt) {
     player.stride += Math.hypot(v.x, v.z) * dt;
     if (player.stride > 2.15) { player.stride = 0; sfx.step(); }
   }
-  if (player.pos.y < -20) { player.pos.set(0, HY + 0.01, 22); v.set(0, 0, 0); player.inPortal = null; }
+  if (player.pos.y < -20) { player.pos.set(arena.spawn.player[0], HY + 0.01, arena.spawn.player[1]); v.set(0, 0, 0); player.inPortal = null; }
 }
 
 function syncCamera() {
@@ -1380,7 +1577,9 @@ function step(dt) {
     updateReplay(dt);
   } else if (playing) {
     updateEvents(dt);
+    updateShift(dt);
     updateReload(dt);
+    player.meleeCd -= dt;
     updatePlayer(dt);
     syncCamera();
     if (game.firing && game.phase !== 'countdown' && player.hp > 0) fire();
@@ -1416,6 +1615,7 @@ function step(dt) {
     updateParticles(dt);
     updateTracers(dt);
   }
+  if (window.__noRender) return; // automated tests can simulate without drawing
   const inGame = playing || game.state === 'paused';
   const inReplay = inGame && game.phase === 'replay';
   // The player's own body shows in portal views, in the lobby, and in the
@@ -1433,7 +1633,8 @@ function step(dt) {
 
 // Hooks for automated tests.
 window.__game = {
-  renderer, isTouch, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, pads, myPortals, botPortals, camera, grenades,
+  renderer, isTouch, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, myPortals, botPortals, camera, grenades, arena, shiftS, strikes,
+  get pads() { return pads; }, melee, loadArena, buildPads,
   step, startMatch, placePortal, keys, fire, reload, setWeapon, applyEvent, stats: () => stats,
 };
 

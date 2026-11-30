@@ -56,6 +56,8 @@
       <div class="readout"><span class="plus"></span><b id="hp-num">100</b></div>
       <div class="segs" id="hp-segs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <span class="cap">Health</span>
+      <div id="jet"><span>Jetpack</span><div class="track"><i id="jet-fill"></i></div></div>
+      <div id="buffs"></div>
     </div>
 
     <div id="portal-state">
@@ -90,6 +92,7 @@
       <div class="tbtn" id="b-reload" data-act="reload">Load</div>
       <div class="tbtn" id="b-p0" data-act="p0">P1</div>
       <div class="tbtn" id="b-p1" data-act="p1">P2</div>
+      <div class="tbtn" id="b-melee" data-act="melee">Hit</div>
       <div class="tbtn" id="b-jump" data-act="jump">Jump</div>
       <div class="tbtn" id="b-fire" data-act="fire">Fire</div>
     </div>
@@ -113,7 +116,7 @@
     <header class="topbar">
       <div class="logo">
         <b>BREACH</b>
-        <span>Portal arena<br>Build 0.5</span>
+        <span>Portal arena<br>Build 0.6</span>
       </div>
       <nav>
         <button class="tab on" data-tab="play"><i>01</i>Play</button>
@@ -161,6 +164,15 @@
               <button class="opt" data-k="difficulty" data-v="easy">Easy</button>
               <button class="opt" data-k="difficulty" data-v="normal">Normal</button>
               <button class="opt" data-k="difficulty" data-v="hard">Hard</button>
+            </div>
+          </div>
+          <div class="rule">
+            <span>Bot style</span>
+            <div class="seg">
+              <button class="opt" data-k="style" data-v="random">Any</button>
+              <button class="opt" data-k="style" data-v="rusher">Rusher</button>
+              <button class="opt" data-k="style" data-v="sniper">Sniper</button>
+              <button class="opt" data-k="style" data-v="trickster">Trickster</button>
             </div>
           </div>
           <div class="rule">
@@ -232,24 +244,28 @@
         <h2><i>A</i>Controls</h2>
         <div class="keys desktop-only">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></div>
-          <div><kbd>Space</kbd><span>Jump</span></div>
+          <div><kbd>Space</kbd><span>Jump · hold: jetpack</span></div>
           <div><kbd>Shift</kbd><span>Sprint</span></div>
           <div><kbd>LMB</kbd><span>Shoot</span></div>
+          <div><kbd>V</kbd><span>Blade</span></div>
           <div><kbd>R</kbd><span>Reload</span></div>
           <div><kbd>1</kbd>–<kbd>5</kbd><span>Weapons</span></div>
-          <div><kbd>Q</kbd><kbd>E</kbd><span>Portals</span></div>
-          <div><kbd>RMB</kbd><span>Next portal</span></div>
-          <div><kbd>F</kbd><span>Close portals</span></div>
+          <div><kbd>Q</kbd><kbd>E</kbd><span>Open / close portal</span></div>
+          <div><kbd>RMB</kbd><span>Place next portal</span></div>
+          <div><kbd>F</kbd><span>Close both</span></div>
         </div>
         <div class="keys touch-only">
           <div><kbd>Left side</kbd><span>Drag to move</span></div>
           <div><kbd>Right side</kbd><span>Drag to look</span></div>
           <div><kbd>Fire</kbd><span>Hold, drag to aim</span></div>
-          <div><kbd>P1</kbd><kbd>P2</kbd><span>Portals</span></div>
+          <div><kbd>P1</kbd><kbd>P2</kbd><span>Open / close portal</span></div>
+          <div><kbd>Jump</kbd><span>Hold for jetpack</span></div>
+          <div><kbd>Hit</kbd><span>Blade</span></div>
         </div>
         <h2><i>B</i>Arsenal</h2>
         <ul class="list">
           <li><i style="--c:#7de3ff"></i><b>Sidearm</b> You always carry it. Endless spare ammo.</li>
+          <li><i style="--c:#7dffd8"></i><b>Blade</b> Always with you too: a quick hit at arm's length.</li>
           <li><i style="--c:#9fe8ff"></i><b>Pulse rifle</b> Automatic. Two pads on the sides.</li>
           <li><i style="--c:#ffc66b"></i><b>Shotgun</b> Loads shell by shell. Two pads on the sides.</li>
           <li><i style="--c:#9dff6b"></i><b>Grenade launcher</b> On the central platform. Grenades go through portals.</li>
@@ -259,7 +275,10 @@
         <ul class="list plain">
           <li>Portals go on walls, floors and ceilings. Both pairs work for everyone and everything.</li>
           <li>Reloading early keeps one round in the chamber and is faster than running dry.</li>
-          <li>Events hit both fighters: scrambled controls, low gravity, fog, portal storm.</li>
+          <li>The bot plays by your rules: it fetches weapons, health and power-ups, reloads, jumps and flies.</li>
+          <li>Arenas alternate each round, and their yellow pieces slide or rise every so often.</li>
+          <li>White pads hand out power-ups: double damage, haste or a shield.</li>
+          <li>Events hit both fighters: scrambled controls, low gravity, fog, portal storm, lava floor, ice, blackout, lightning.</li>
         </ul>
       </section>
     </main>

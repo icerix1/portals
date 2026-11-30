@@ -12,6 +12,17 @@ export const WEAPONS = [
 ];
 export const weaponIndex = (id) => WEAPONS.findIndex((w) => w.id === id);
 
+// What a fighter carries. Both the player and the bot start a round like this.
+export const newInventory = () => ({
+  weapon: 0,
+  ammo: WEAPONS.map((w, i) => (i === 0 ? w.mag : 0)),
+  reserve: WEAPONS.map((w, i) => (i === 0 ? Infinity : 0)),
+  owned: WEAPONS.map((w, i) => i === 0),
+});
+
+// The blade every fighter carries as a secondary: a quick close-range hit.
+export const MELEE = { name: 'Blade', dmg: 45, range: 2.4, cooldown: 0.6, color: 0x7dffd8 };
+
 const METAL = new THREE.MeshLambertMaterial({ color: 0x2c3342, emissive: 0x10141c });
 const STEEL = new THREE.MeshLambertMaterial({ color: 0x66728c, emissive: 0x161b26 });
 const glowMats = {};
@@ -81,5 +92,19 @@ export function buildWeapon(id) {
     slide = box(0.066, 0.02, 0.05, 0, 0.055, 0.02, STEEL);
   }
   g.userData = { mag, slide, magRest: mag.position.clone(), slideRest: slide.position.clone(), id };
+  return g;
+}
+
+// The melee blade: a short handle with a glowing edge. Local -Z is the tip.
+export function buildBlade() {
+  const g = new THREE.Group();
+  const add = (sx, sy, sz, x, y, z, m) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m);
+    mesh.position.set(x, y, z);
+    g.add(mesh);
+  };
+  add(0.035, 0.04, 0.16, 0, 0, 0.06, METAL);
+  add(0.09, 0.03, 0.03, 0, 0, -0.03, STEEL);
+  add(0.012, 0.06, 0.5, 0, 0, -0.3, glow(MELEE.color));
   return g;
 }

@@ -161,6 +161,20 @@ export class PortalPair {
     this._relink();
   }
 
+  // Closes one portal of the pair.
+  close(index) {
+    const p = this.list[index];
+    if (!p.active) return;
+    p.active = false; p.obj.visible = false; p.box = null;
+    this.version++;
+    this._relink();
+  }
+
+  // Closes the portals sitting on a box for which `test(box)` is true.
+  closeOn(test) {
+    for (const p of this.list) if (p.active && p.box && test(p.box)) this.close(p.index);
+  }
+
   // Tries to place portal `index` where the ray hits: on a wall, a floor or a
   // ceiling. Returns { ok, reason, point }.
   tryPlace(index, origin, dir) {
@@ -190,11 +204,13 @@ export class PortalPair {
     } else {
       ua = 'y'; ra = hit.axis === 0 ? 'z' : 'x';
       up.set(0, 1, 0);
-      if (b.max[ra] - b.min[ra] < PW + 0.1 || b.max.y - b.min.y < PH + 0.05) {
+      // Some boxes are sunk into the floor; only the part above it counts.
+      const lo = Math.max(b.min.y, 0);
+      if (b.max[ra] - b.min[ra] < PW + 0.1 || b.max.y - lo < PH + 0.05) {
         return { ok: false, reason: 'Surface too small', point };
       }
       center[ra] = clamp(point[ra], b.min[ra] + PW / 2 + 0.05, b.max[ra] - PW / 2 - 0.05);
-      let cy = clamp(point.y, b.min.y + PH / 2 + 0.02, b.max.y - PH / 2 - 0.02);
+      let cy = clamp(point.y, lo + PH / 2 + 0.02, b.max.y - PH / 2 - 0.02);
       // Near the ground, snap it to the ground so it can be walked into.
       const probe = center.clone().addScaledVector(n, 0.5);
       probe.y = cy - PH / 2 + 0.3;

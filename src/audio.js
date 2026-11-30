@@ -101,7 +101,9 @@ export const sfx = {
   shell() { tone(420, 0.04, 'triangle', 0.22, 300); noise(0.03, 0.2, 2600); },
   pump() { noise(0.07, 0.35, 1500); noise(0.07, 0.35, 2100, 0.13); },
   swap() { noise(0.05, 0.2, 2600, 0, HP); tone(260, 0.04, 'triangle', 0.12); },
+  slash() { noise(0.12, 0.4, 5200, 0, HP); tone(900, 0.1, 'sawtooth', 0.14, 240); },
   // movement
+  jet() { noise(0.1, 0.13, 900); },
   step() { noise(0.045, 0.16, 520 + Math.random() * 180); },
   jump() { noise(0.08, 0.16, 900); tone(160, 0.09, 'sine', 0.12, 240); },
   land() { noise(0.1, 0.3, 380); tone(80, 0.1, 'sine', 0.25, 50); },
@@ -117,6 +119,7 @@ export const sfx = {
   death() { tone(300, 1.0, 'sawtooth', 0.5, 40); },
   heartbeat() { tone(58, 0.12, 'sine', 0.6, 40); tone(52, 0.14, 'sine', 0.45, 36, 0.17); },
   // pickups
+  power() { [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.12, 'triangle', 0.26, null, i * 0.06)); },
   pickup() { tone(660, 0.08, 'sine', 0.3); tone(990, 0.12, 'sine', 0.3, null, 0.08); },
   weaponPickup() { noise(0.05, 0.25, 2000); [330, 495, 660].forEach((f, i) => tone(f, i === 2 ? 0.14 : 0.07, 'square', 0.18, null, i * 0.07)); },
   // match flow
@@ -126,6 +129,8 @@ export const sfx = {
   roundWon() { tone(523, 0.12, 'triangle', 0.3); tone(784, 0.3, 'triangle', 0.3, null, 0.12); },
   warn() { [0, 0.2, 0.4].forEach((d) => tone(660, 0.12, 'square', 0.25, null, d)); },
   event() { tone(220, 0.5, 'sawtooth', 0.3, 660); },
+  thunder() { noise(0.5, 0.9, 1200); tone(70, 0.5, 'sawtooth', 0.5, 28); noise(0.06, 0.6, 7000, 0, HP); },
+  shift() { tone(70, 1.4, 'sawtooth', 0.3, 110); noise(1.2, 0.25, 420); },
   eventEnd() { tone(660, 0.3, 'sine', 0.25, 330); },
   // interface
   uiHover() { tone(1400, 0.02, 'sine', 0.05); },

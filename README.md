@@ -24,13 +24,14 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | --- | --- |
 | `W` `A` `S` `D` | Move |
 | Mouse | Aim |
-| `Space` / `Shift` | Jump / sprint |
+| `Space` / `Shift` | Jump (hold in the air: jetpack) / sprint |
 | Left click | Shoot |
+| `V` or middle click | Blade (melee) |
 | `R` | Reload |
 | `1`–`5` or wheel | Switch weapon |
-| `Q` / `E` | Place the violet / green portal |
-| Right click | Place the next portal (alternates) |
-| `F` | Close the portals |
+| `Q` / `E` | Open the violet / green portal; press again to close it |
+| Right click | Place or move the next portal (alternates) |
+| `F` | Close both portals |
 | Click or `Space` | Skip the replay |
 | `Esc` | Pause |
 
@@ -41,8 +42,9 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | Drag on the left half | Move |
 | Drag on the right half | Look |
 | **Fire** | Shoot (drag it to aim while firing) |
-| **P1** / **P2** | Place the violet / green portal |
-| **Jump**, **Load**, **Swap** | Jump, reload, switch weapon |
+| **P1** / **P2** | Open the violet / green portal; tap again to close it |
+| **Jump** | Jump; keep it held for the jetpack |
+| **Hit**, **Load**, **Swap** | Blade, reload, switch weapon |
 | **II** | Pause |
 
 ## Lobby
@@ -53,7 +55,7 @@ The fighters are round little characters with big eyes, tiny arms and tiny legs;
 
 The menu shows your character standing in the arena, with four tabs:
 
-- **Play**: game mode and match rules (bot difficulty, rounds to win, random events).
+- **Play**: game mode and match rules (bot difficulty, bot style, rounds to win, random events).
 - **Locker**: callsign, body colour and accent colour (hands, feet and antenna), applied to the character live.
 - **Settings**: look sensitivity, field of view, invert look, music and effects volume.
 - **Manual**: controls, where each weapon is, and the things worth knowing.
@@ -63,10 +65,36 @@ Settings, the character and the win/loss record are kept in the browser's local 
 ## How a match works
 
 - Rounds start with a short countdown; a round ends when either fighter drops to zero health.
+- Arenas take turns, one per round: **Grid** (flat, with pillars and long walls) and **Stacks** (a stepped tower and corner terraces).
 - After each round a slow-motion replay shows the last seconds from a camera beside the loser. It can be skipped.
-- The bot circles you while it has a line of fire, shoots in bursts, and can also hit you through a portal.
-- When you are far away or out of sight it opens one portal near you and one next to itself, then walks through to flank you.
+- A round that passes 80 seconds goes to sudden death: both fighters drop to 1 health.
 - The HUD has a radar (the bot only shows while it sees you or has just fired), a feed of pickups and kills, and a results screen with match stats.
+
+## The bot
+
+The bot plays by the same rules as you: same body and physics, same jetpack, same inventory.
+
+- It starts with the sidearm and goes to the pads for weapons, health when it is hurt, and power-ups.
+- It reloads (which leaves it unable to shoot for a moment), switches weapon by range, jumps, and uses the jetpack to climb.
+- It can also hit you with its blade if you get too close, and with shots through a portal.
+- When you are far away or out of sight it opens one portal near you and one next to itself, then walks through to flank you.
+
+It has a difficulty (how well it shoots) and a style (how it likes to fight):
+
+| Style | Behaviour |
+| --- | --- |
+| Rusher | Closes in, hops around, goes for the shotgun first |
+| Sniper | Keeps its distance, aims better, goes for the railgun first |
+| Trickster | Flanks through portals far more often, goes for the grenade launcher first |
+
+## Movement
+
+- **Jetpack**: keep jump held once you are in the air. The fuel runs out in about a second and comes back by itself after a short pause.
+- **Blade**: a quick close-range hit that is always available, whatever weapon is in hand.
+
+## The arena moves
+
+The yellow pieces of each arena shift every 20–30 seconds, after a warning: walls slide, covers rise into walls tall enough for portals, the central platform lifts. Portals on a moving piece close, and anyone in the way is pushed or carried.
 
 ## Weapons
 
@@ -80,7 +108,15 @@ You start every round with the sidearm only. Everything else sits on a pad at a 
 | Grenade launcher | Central platform | Grenades bounce and go through portals; the blast also throws you |
 | Railgun | A high corner platform | One heavy, precise shot. Portals are the only way up |
 
-Health packs sit on two ground pads and on the other high platform.
+Health packs sit on their own green pads.
+
+### Power-ups
+
+Two white pads per arena hand out a random power-up about every 30 seconds. Either fighter can take it.
+
+- **Double damage** for 12 seconds.
+- **Haste**: faster movement for 12 seconds.
+- **Shield**: 50 points that absorb damage before health.
 
 ### Reloading
 
@@ -99,6 +135,10 @@ Every so often an event is announced and then lasts a few seconds. It affects bo
 - **Low gravity**: higher jumps and slow falls.
 - **Fog bank**: nobody can see far.
 - **Portal storm**: every placed portal keeps jumping to a random wall.
+- **The floor is lava**: standing on the arena floor burns; anything above it is safe.
+- **Black ice**: the ground is slippery.
+- **Blackout**: the lights go out; portals, pads and shots still glow.
+- **Lightning**: rings on the ground mark where each bolt lands a second later.
 
 ## Portal mechanics
 
@@ -118,8 +158,9 @@ Everything is synthesized in the browser with WebAudio, with no audio files: wea
 - `src/main.js` — player, weapons, pads, events, rounds, replay, lobby, input and main loop
 - `src/weapons.js` — weapon stats and models
 - `src/portals.js` — portal placement, rendering and transforms
-- `src/bot.js` — the opponent and the fighter model
-- `src/world.js` — level, pads and collision
+- `src/bot.js` — the opponent (navigation, goals, weapons, styles) and the fighter model
+- `src/physics.js` — body collision and jetpack shared by player and bot
+- `src/world.js` — arenas, moving pieces, pads and collision
 - `src/audio.js` — synthesized effects and music
 - `fonts/` — Barlow and Barlow Condensed (SIL Open Font License)
 - `vendor/` — Three.js r170 (MIT license)
