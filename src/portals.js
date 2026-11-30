@@ -64,6 +64,7 @@ class Portal {
     this.center = new THREE.Vector3();
     this.normal = new THREE.Vector3(0, 0, 1);
     this.box = null;
+    this.horizontal = false;
     this.inv = new THREE.Matrix4();
     this.toOther = new THREE.Matrix4(); // maps points from this portal to the other
     this.rotOther = new THREE.Matrix4(); // rotation only
@@ -93,11 +94,15 @@ class Portal {
     scene.add(this.obj);
   }
 
-  place(center, normal, box) {
+  // `up` is the direction of the portal's long side: world up on walls, a
+  // horizontal axis on floors and ceilings.
+  place(center, normal, box, up) {
     this.center.copy(center);
     this.normal.copy(normal);
     this.box = box;
+    this.horizontal = Math.abs(normal.y) > 0.5;
     this.obj.position.copy(center);
+    this.obj.up.copy(up);
     this.obj.lookAt(center.clone().add(normal));
     this.obj.updateMatrixWorld(true);
     this.inv.copy(this.obj.matrixWorld).invert();
@@ -156,49 +161,66 @@ export class PortalPair {
     this._relink();
   }
 
-  // Tries to place portal `index` where the ray hits. Returns { ok, reason, point }.
+  // Tries to place portal `index` where the ray hits: on a wall, a floor or a
+  // ceiling. Returns { ok, reason, point }.
   tryPlace(index, origin, dir) {
     const hit = rayBoxes(origin, dir, 300);
     if (!hit) return { ok: false, reason: 'No surface' };
     const point = origin.clone().addScaledVector(dir, hit.t);
-    if (hit.axis === 1) return { ok: false, reason: 'Walls only', point };
     const b = hit.box, n = hit.normal;
-    const ta = hit.axis === 0 ? 'z' : 'x', na = hit.axis === 0 ? 'x' : 'z';
-    if (b.max[ta] - b.min[ta] < PW + 0.1 || b.max.y - b.min.y < PH + 0.05) {
-      return { ok: false, reason: 'Surface too small', point };
-    }
+    const AX = ['x', 'y', 'z'];
+    const na = AX[hit.axis];
     const clamp = THREE.MathUtils.clamp;
-    const tc = clamp(point[ta], b.min[ta] + PW / 2 + 0.05, b.max[ta] - PW / 2 - 0.05);
-    let cy = clamp(point.y, b.min.y + PH / 2 + 0.02, b.max.y - PH / 2 - 0.02);
     const center = new THREE.Vector3();
     center[na] = hit.sign > 0 ? b.max[na] : b.min[na];
-    center[ta] = tc;
-    // Near the ground, snap it to the ground so it can be walked into.
-    const probe = center.clone().addScaledVector(n, 0.5);
-    probe.y = cy - PH / 2 + 0.3;
-    const down = rayBoxes(probe, new THREE.Vector3(0, -1, 0), 3);
-    if (down) {
-      const ground = probe.y - down.t;
-      const gap = cy - PH / 2 - ground;
-      if (gap < 1.3) cy = Math.min(ground + 0.02 + PH / 2, b.max.y - PH / 2 - 0.02);
+    const up = new THREE.Vector3();
+    let ua, ra; // axes of the portal's long and short sides
+    if (hit.axis === 1) {
+      // Floor or ceiling: the long side follows where the shooter is facing.
+      ua = Math.abs(dir.x) > Math.abs(dir.z) ? 'x' : 'z';
+      ra = ua === 'x' ? 'z' : 'x';
+      const fits = (u, r) => b.max[u] - b.min[u] >= PH + 0.1 && b.max[r] - b.min[r] >= PW + 0.1;
+      if (!fits(ua, ra)) {
+        if (!fits(ra, ua)) return { ok: false, reason: 'Surface too small', point };
+        const t = ua; ua = ra; ra = t;
+      }
+      up[ua] = Math.sign(dir[ua]) || 1;
+      center[ua] = clamp(point[ua], b.min[ua] + PH / 2 + 0.05, b.max[ua] - PH / 2 - 0.05);
+      center[ra] = clamp(point[ra], b.min[ra] + PW / 2 + 0.05, b.max[ra] - PW / 2 - 0.05);
+    } else {
+      ua = 'y'; ra = hit.axis === 0 ? 'z' : 'x';
+      up.set(0, 1, 0);
+      if (b.max[ra] - b.min[ra] < PW + 0.1 || b.max.y - b.min.y < PH + 0.05) {
+        return { ok: false, reason: 'Surface too small', point };
+      }
+      center[ra] = clamp(point[ra], b.min[ra] + PW / 2 + 0.05, b.max[ra] - PW / 2 - 0.05);
+      let cy = clamp(point.y, b.min.y + PH / 2 + 0.02, b.max.y - PH / 2 - 0.02);
+      // Near the ground, snap it to the ground so it can be walked into.
+      const probe = center.clone().addScaledVector(n, 0.5);
+      probe.y = cy - PH / 2 + 0.3;
+      const down = rayBoxes(probe, new THREE.Vector3(0, -1, 0), 3);
+      if (down) {
+        const ground = probe.y - down.t;
+        if (cy - PH / 2 - ground < 1.3) cy = Math.min(ground + 0.02 + PH / 2, b.max.y - PH / 2 - 0.02);
+      }
+      center.y = cy;
     }
-    center.y = cy;
     // The opening must not be covered by another box.
-    const right = new THREE.Vector3(0, 1, 0).cross(n);
+    const right = up.clone().cross(n);
     for (const [sx, sy] of [[0, 0], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) {
-      const s = center.clone().addScaledVector(n, 0.15).addScaledVector(right, sx * PW / 2);
-      s.y += sy * PH / 2;
+      const s = center.clone().addScaledVector(n, 0.15)
+        .addScaledVector(right, sx * PW / 2).addScaledVector(up, sy * PH / 2);
       if (pointInBoxes(s)) return { ok: false, reason: 'Surface blocked', point };
     }
     const self = this.list[index];
     for (const o of ALL_PORTALS) {
       if (o === self || !o.active || o.normal.dot(n) < 0.9) continue;
       const dlt = center.clone().sub(o.center);
-      if (Math.abs(dlt.dot(n)) < 0.3 && Math.abs(dlt[ta]) < PW && Math.abs(dlt.y) < PH) {
+      if (Math.abs(dlt.dot(n)) < 0.3 && Math.abs(dlt[ua]) < PH && Math.abs(dlt[ra]) < PH) {
         return { ok: false, reason: 'Overlaps another portal', point };
       }
     }
-    self.place(center, n, b);
+    self.place(center, n, b, up);
     this.version++;
     this._relink();
     return { ok: true, point: center };

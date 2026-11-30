@@ -58,7 +58,7 @@ export function makeFighter(bodyColor, glowColor) {
 }
 
 export class Bot {
-  // ctx: { scene, player, pair, trace(origin, dir), tracer(a, b, color), burst(pos, color, n),
+  // ctx: { scene, player, pair, env, trace(origin, dir), tracer(a, b, color), burst(pos, color, n),
   //        damagePlayer(n, fromPos), beforePortals(), canAct() }
   constructor(ctx) {
     this.ctx = ctx;
@@ -134,6 +134,7 @@ export class Bot {
     for (const P of LINKED) {
       if (P.index !== 0) continue;
       const D = P.other;
+      if (P.horizontal || D.horizontal) continue; // the bot only walks through wall portals
       if (P.center.y - PH / 2 > 0.5 || D.center.y - PH / 2 > 0.5) continue;
       const a = this.cellOf(P.center.x + P.normal.x * 1.6, P.center.z + P.normal.z * 1.6);
       const b = this.cellOf(D.center.x + D.normal.x * 1.6, D.center.z + D.normal.z * 1.6);
@@ -191,7 +192,8 @@ export class Bot {
     const to = _b.subVectors(player.pos, eye);
     const d = to.length();
     to.multiplyScalar(1 / (d || 1));
-    this.los = d < 80 && !rayBoxes(eye, to, d, true);
+    const sight = this.ctx.env.sight;
+    this.los = d < sight && !rayBoxes(eye, to, d, true);
     if (this.los) { this.aim = player.pos.clone(); return; }
     this.aim = null;
     for (const P of LINKED) {
@@ -199,7 +201,7 @@ export class Bot {
       const image = player.pos.clone().applyMatrix4(P.other.toOther);
       const dir = image.clone().sub(eye).normalize();
       const r = this.ctx.trace(eye, dir);
-      if (r.hit && r.via) { this.aim = image; return; }
+      if (r.hit && r.via && image.distanceTo(eye) < sight * 1.5) { this.aim = image; return; }
     }
   }
 
@@ -247,7 +249,7 @@ export class Bot {
     const eye = this.eye(new THREE.Vector3());
     const dir = this.aim.clone().sub(eye).normalize();
     const speed = Math.hypot(player.vel.x, player.vel.z);
-    const sigma = this.diff.aim * (1 + speed / 8);
+    const sigma = this.diff.aim * (1 + speed / 8) * this.ctx.env.aimMul;
     const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
     dir.x += g() * sigma; dir.y += g() * sigma; dir.z += g() * sigma;
     dir.normalize();
@@ -353,6 +355,24 @@ export class Bot {
         this.losCd = 0;
         this.ctx.burst(this.pos, D.color.getHex(), 12);
         sfx.teleport();
+      }
+    }
+
+    // Stepping on a linked floor portal drops the bot out of the other end.
+    if (active && !this.hop && this.hopCd <= 0) {
+      for (const P of LINKED) {
+        if (!P.horizontal || P.normal.y < 0 || P.center.y > 0.4) continue;
+        const l = P.local(this.pos, _a);
+        if (Math.abs(l.x) > 0.75 || Math.abs(l.y) > 1.2) continue;
+        const D = P.other;
+        this.pos.copy(D.center).addScaledVector(D.normal, D.horizontal ? 0 : R + 0.2);
+        this.pos.y = BODY_Y;
+        this.vel.set(0, 0, 0);
+        this._collide();
+        this.hopCd = 2.5; this.losCd = 0;
+        this.ctx.burst(this.pos, D.color.getHex(), 14);
+        sfx.teleport();
+        break;
       }
     }
 

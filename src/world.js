@@ -75,6 +75,9 @@ export const SUPPLY_POINTS = [
   [24, 4.0, 24], [-24, 4.0, -24], [0, 1.8, 0],
 ];
 
+// Where the special weapons appear.
+export const WEAPON_POINTS = [[-22, 0.8, 10], [22, 0.8, -10]];
+
 export function buildWorld(scene) {
   const A = ARENA, T = 2, H = 9;
   addBox(scene, -A - T, -1, -A - T, A + T, 0, A + T, 'floor', { floor: true });
@@ -97,6 +100,9 @@ export function buildWorld(scene) {
   for (const [x, z] of covers) addBox(scene, x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
   // Low central platform
   addBox(scene, -3, 0, -3, 3, 1, 3, 'deck');
+  // Overhead slabs between the pillars: their undersides are the ceilings.
+  addBox(scene, -7.5, 5, -10.5, 7.5, 5.6, -7.5, 'deck');
+  addBox(scene, -7.5, 5, 7.5, 7.5, 5.6, 10.5, 'deck');
   // High platforms in two corners
   addBox(scene, 20, 0, 20, A, 3.2, A, 'deck');
   addBox(scene, -A, 0, -A, -20, 3.2, -20, 'deck');

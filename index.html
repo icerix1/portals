@@ -6,7 +6,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#05070d">
-  <title>Breach — portal duel</title>
+  <title>Breach — portal shooter</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -22,6 +22,19 @@
     <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
     <div id="announce"><div id="ann-main"></div><div id="ann-sub"></div></div>
     <div id="toast"></div>
+
+    <div id="event" class="hidden">
+      <b id="event-name"></b>
+      <span id="event-hint"></span>
+      <div class="bar"><div id="event-fill"></div></div>
+    </div>
+
+    <div id="replay">
+      <div class="bars"></div>
+      <div class="tag-box"><b>Replay</b><span id="replay-who"></span></div>
+      <p class="skip desktop-only">Click or press Space to skip</p>
+      <p class="skip touch-only">Tap to skip</p>
+    </div>
 
     <div id="score">
       <div class="side you">
@@ -49,6 +62,7 @@
     <div id="gunbox" class="card br">
       <span class="label" id="weapon">Pulse rifle</span>
       <div class="ammo"><b id="ammo">30</b><span id="reserve">/ ∞</span></div>
+      <div class="slots"><i id="slot0">1</i><i id="slot1">2</i><i id="slot2">3</i><i id="slot3">4</i></div>
       <div class="dots"><span id="p0" class="dot">Q</span><span id="p1" class="dot">E</span></div>
     </div>
 
@@ -66,22 +80,69 @@
 
   <div id="menu" class="overlay">
     <div class="rings"><i></i><i></i></div>
-    <div class="sheet">
-      <p class="kicker">1 v 1 · portal duel</p>
-      <h1>BREACH</h1>
-      <p class="sub">Outsmart a bot that shoots back and opens its own portals. First to five rounds wins.</p>
+    <div class="lobby">
+      <header class="brand">
+        <p class="kicker">Portal arena shooter</p>
+        <h1>BREACH</h1>
+        <p class="sub">Open portals, bend the arena and outplay your rival.</p>
+      </header>
 
-      <div class="field">
-        <span class="label">Bot difficulty</span>
-        <div class="seg">
-          <button class="diff" data-d="easy">Easy</button>
-          <button class="diff" data-d="normal">Normal</button>
-          <button class="diff" data-d="hard">Hard</button>
+      <section class="modes">
+        <span class="label">Game mode</span>
+        <button class="mode on" data-mode="duel">
+          <span class="mode-art"><i></i><i></i></span>
+          <span class="mode-text">
+            <b>Portal Duel</b>
+            <span>1 v 1 against a bot that shoots back and opens its own portals. Round based.</span>
+          </span>
+          <em>Selected</em>
+        </button>
+        <div class="mode locked">
+          <span class="mode-text">
+            <b>More modes</b>
+            <span>Coming soon</span>
+          </span>
         </div>
-      </div>
+      </section>
 
-      <button id="start" class="primary">Play</button>
+      <section class="setup">
+        <span class="label">Match setup</span>
+        <div class="field">
+          <span>Bot difficulty</span>
+          <div class="seg">
+            <button class="opt" data-k="difficulty" data-v="easy">Easy</button>
+            <button class="opt" data-k="difficulty" data-v="normal">Normal</button>
+            <button class="opt" data-k="difficulty" data-v="hard">Hard</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Rounds to win</span>
+          <div class="seg">
+            <button class="opt" data-k="target" data-v="3">3</button>
+            <button class="opt" data-k="target" data-v="5">5</button>
+            <button class="opt" data-k="target" data-v="7">7</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Random events</span>
+          <div class="seg">
+            <button class="opt" data-k="events" data-v="true">On</button>
+            <button class="opt" data-k="events" data-v="false">Off</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="start" class="primary">Play</button>
+          <button id="howto" class="ghost">How to play</button>
+        </div>
+        <p class="rotate touch-only">Rotate your phone to landscape.</p>
+      </section>
+    </div>
+  </div>
 
+  <div id="help" class="overlay hidden">
+    <div class="sheet">
+      <p class="kicker">How to play</p>
+      <h2>Field manual</h2>
       <div class="help desktop-only">
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></div>
         <div><kbd>Space</kbd><span>Jump</span></div>
@@ -91,7 +152,7 @@
         <div><kbd>RMB</kbd><span>Next portal</span></div>
         <div><kbd>F</kbd><span>Close portals</span></div>
         <div><kbd>R</kbd><span>Reload</span></div>
-        <div><kbd>1</kbd><kbd>2</kbd><span>Weapons</span></div>
+        <div><kbd>1</kbd>–<kbd>4</kbd><span>Weapons</span></div>
       </div>
       <div class="help touch-only">
         <div><kbd>Left side</kbd><span>Drag to move</span></div>
@@ -99,7 +160,12 @@
         <div><kbd>Fire</kbd><span>Hold, drag to aim</span></div>
         <div><kbd>P1</kbd><kbd>P2</kbd><span>Place portals</span></div>
       </div>
-      <p class="rotate touch-only">Rotate your phone to landscape.</p>
+      <ul class="tips">
+        <li><b>Portals</b> go on walls, floors and ceilings. You, the bot, bullets and grenades all pass through.</li>
+        <li><b>Weapons</b>: the grenade launcher and the railgun appear in the arena. They are dropped when empty.</li>
+        <li><b>Events</b> hit both fighters: scrambled controls, low gravity, fog and portal storms.</li>
+      </ul>
+      <div class="row"><button id="help-close" class="primary">Got it</button></div>
     </div>
   </div>
 
