@@ -27,11 +27,11 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | `Space` / `Shift` | Jump / sprint |
 | Left click | Shoot |
 | `R` | Reload |
-| `1`–`4` or wheel | Switch weapon |
+| `1`–`5` or wheel | Switch weapon |
 | `Q` / `E` | Place the violet / green portal |
 | Right click | Place the next portal (alternates) |
-| Click or `Space` | Skip the replay |
 | `F` | Close the portals |
+| Click or `Space` | Skip the replay |
 | `Esc` | Pause |
 
 ### Phone (landscape)
@@ -42,23 +42,50 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | Drag on the right half | Look |
 | **Fire** | Shoot (drag it to aim while firing) |
 | **P1** / **P2** | Place the violet / green portal |
-| **Jump**, **Reload**, **Swap** | Jump, reload, switch weapon |
+| **Jump**, **Load**, **Swap** | Jump, reload, switch weapon |
 | **II** | Pause |
+
+## Lobby
+
+The menu shows your character standing in the arena, with four tabs:
+
+- **Play**: game mode and match rules (bot difficulty, rounds to win, random events).
+- **Locker**: callsign, suit colour and visor colour, applied to the character live.
+- **Settings**: look sensitivity, field of view, invert look, music and effects volume.
+- **Manual**: controls, where each weapon is, and the things worth knowing.
+
+Settings, the character and the win/loss record are kept in the browser's local storage.
 
 ## How a match works
 
-- The main menu picks the game mode and the match setup: bot difficulty, rounds to win (3, 5 or 7) and whether random events are on.
 - Rounds start with a short countdown; a round ends when either fighter drops to zero health.
 - After each round a slow-motion replay shows the last seconds from a camera beside the loser. It can be skipped.
 - The bot circles you while it has a line of fire, shoots in bursts, and can also hit you through a portal.
 - When you are far away or out of sight it opens one portal near you and one next to itself, then walks through to flank you.
+- The HUD has a radar (the bot only shows while it sees you or has just fired), a feed of pickups and kills, and a results screen with match stats.
 
 ## Weapons
 
-- **Pulse rifle** and **shotgun**: always available. Shells respawn at a fixed spot.
-- **Grenade launcher**: grenades bounce, go through portals and explode on a timer or on contact. The blast also throws you, which works as a jump boost.
-- **Railgun**: one slow, precise, heavy shot.
-- The last two appear at two spots in the arena with limited ammo and are dropped when empty.
+You start every round with the sidearm only. Everything else sits on a pad at a fixed place in the arena and has to be picked up there; pads refill after a few seconds and walking over one again tops up ammo.
+
+| Weapon | Where | Notes |
+| --- | --- | --- |
+| Sidearm | Always carried | Semi-automatic, endless spare ammo |
+| Pulse rifle | Two pads on the sides | Automatic |
+| Shotgun | Two pads on the sides | Loads shell by shell |
+| Grenade launcher | Central platform | Grenades bounce and go through portals; the blast also throws you |
+| Railgun | A high corner platform | One heavy, precise shot. Portals are the only way up |
+
+Health packs sit on two ground pads and on the other high platform.
+
+### Reloading
+
+Reloads happen in stages, each with its own sound and animation, and the ammo only changes when the magazine actually goes in.
+
+- Reloading with rounds left keeps one in the chamber (capacity + 1) and is quicker.
+- Running dry adds a rack of the slide at the end, so it takes longer.
+- The shotgun loads one shell at a time; firing interrupts the reload.
+- Switching weapons cancels a reload.
 
 ## Random events
 
@@ -77,12 +104,18 @@ Every so often an event is announced and then lasts a few seconds. It affects bo
 - You keep your velocity and your view carries through, so falling into a floor portal can launch you out of a wall.
 - The bot only walks through wall portals, but stepping on a linked floor portal drops it out of the other end.
 
+## Sound
+
+Everything is synthesized in the browser with WebAudio, with no audio files: weapon, reload, movement, portal and interface effects, plus a generated music loop that is calmer in the lobby, fuller in a fight and more urgent at low health.
+
 ## Layout
 
-- `index.html`, `style.css` — page, HUD and touch controls
-- `src/main.js` — player, weapons, events, rounds, replay, input and main loop
+- `index.html`, `style.css` — lobby, HUD and touch controls
+- `src/main.js` — player, weapons, pads, events, rounds, replay, lobby, input and main loop
+- `src/weapons.js` — weapon stats and models
 - `src/portals.js` — portal placement, rendering and transforms
-- `src/bot.js` — the opponent: movement, aiming, portal tactics and pathfinding
-- `src/world.js` — level and collision
-- `src/audio.js` — synthesized sounds
+- `src/bot.js` — the opponent and the fighter model
+- `src/world.js` — level, pads and collision
+- `src/audio.js` — synthesized effects and music
+- `fonts/` — Barlow and Barlow Condensed (SIL Open Font License)
 - `vendor/` — Three.js r170 (MIT license)

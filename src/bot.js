@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { boxes, ARENA, rayBoxes } from './world.js';
 import { PH, LINKED } from './portals.js';
 import { sfx } from './audio.js';
+import { buildWeapon } from './weapons.js';
 
 const N = ARENA * 2; // 1 m cells
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -31,30 +32,56 @@ export function rayFighter(o, d, maxT, pos) {
   return best;
 }
 
-// Simple robot model shared by the bot and the player's own reflection in portals.
-// Local -Z is forward.
+// Robot model shared by the bot and the player's own body (lobby, portal
+// views, replay). Local -Z is forward. userData.body / userData.glow are the
+// materials to recolour; userData.mount is where the held weapon hangs.
 export function makeFighter(bodyColor, glowColor) {
   const g = new THREE.Group();
-  const body = new THREE.MeshLambertMaterial({ color: bodyColor, emissive: glowColor, emissiveIntensity: 0.12 });
+  const body = new THREE.MeshLambertMaterial({ color: bodyColor, emissive: glowColor, emissiveIntensity: 0.1 });
   const dark = new THREE.MeshLambertMaterial({ color: 0x161a26 });
+  const mid = new THREE.MeshLambertMaterial({ color: 0x2b3142 });
   const glow = new THREE.MeshBasicMaterial({ color: glowColor });
-  const add = (w, h, d, x, y, z, m) => {
+  const add = (w, h, d, x, y, z, m, rx = 0, rz = 0) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     mesh.position.set(x, y, z);
+    mesh.rotation.set(rx, 0, rz);
     g.add(mesh);
     return mesh;
   };
-  add(0.56, 0.62, 0.32, 0, 0.14, 0, body); // torso
-  add(0.3, 0.12, 0.34, 0, 0.2, -0.01, glow); // chest stripe
-  add(0.34, 0.32, 0.34, 0, 0.66, 0, dark); // head
-  add(0.3, 0.1, 0.06, 0, 0.68, -0.17, glow); // visor
-  add(0.2, 0.62, 0.24, -0.16, -0.52, 0, dark); // legs
-  add(0.2, 0.62, 0.24, 0.16, -0.52, 0, dark);
-  add(0.14, 0.5, 0.18, -0.37, 0.14, 0, body); // arms
-  add(0.14, 0.3, 0.4, 0.37, 0.2, -0.14, body);
-  add(0.08, 0.1, 0.6, 0.37, 0.2, -0.5, dark); // gun
-  g.userData.body = body;
+  // legs and boots
+  for (const sx of [-1, 1]) {
+    add(0.2, 0.36, 0.24, sx * 0.15, -0.34, 0, dark);
+    add(0.17, 0.3, 0.2, sx * 0.15, -0.62, 0.01, mid);
+    add(0.2, 0.1, 0.3, sx * 0.15, -0.8, -0.03, dark);
+    add(0.06, 0.16, 0.26, sx * 0.25, -0.34, 0, body);
+  }
+  add(0.46, 0.16, 0.28, 0, -0.1, 0, mid); // hips
+  add(0.4, 0.26, 0.26, 0, 0.08, 0, dark); // waist
+  add(0.58, 0.34, 0.34, 0, 0.34, 0, body); // chest
+  add(0.3, 0.1, 0.36, 0, 0.36, -0.005, glow); // chest light
+  add(0.36, 0.38, 0.14, 0, 0.3, 0.22, mid); // backpack
+  add(0.08, 0.2, 0.08, -0.12, 0.56, 0.24, dark);
+  for (const sx of [-1, 1]) add(0.2, 0.14, 0.34, sx * 0.37, 0.47, 0, body, 0, sx * -0.2); // shoulders
+  add(0.16, 0.1, 0.16, 0, 0.55, 0, dark); // neck
+  add(0.32, 0.3, 0.34, 0, 0.72, 0, mid); // head
+  add(0.34, 0.08, 0.3, 0, 0.84, 0.02, body);
+  add(0.3, 0.1, 0.06, 0, 0.73, -0.17, glow); // visor
+  // arms: the right hand on the grip, the left under the barrel
+  add(0.13, 0.32, 0.15, 0.37, 0.27, -0.04, dark, 0.5);
+  add(0.12, 0.13, 0.34, 0.33, 0.1, -0.24, body, 0, 0);
+  add(0.13, 0.3, 0.15, -0.36, 0.28, -0.1, dark, 0.9);
+  add(0.12, 0.13, 0.36, -0.2, 0.13, -0.36, body, 0, 0).rotation.y = -0.6;
+  const mount = new THREE.Group();
+  mount.position.set(0.2, 0.12, -0.42);
+  g.add(mount);
+  g.userData = { body, glow, mount };
   return g;
+}
+// Puts a weapon model in the fighter's hands (replacing the previous one).
+export function holdWeapon(fighter, model) {
+  const m = fighter.userData.mount;
+  while (m.children.length) m.remove(m.children[0]);
+  m.add(model);
 }
 
 export class Bot {
@@ -68,7 +95,9 @@ export class Bot {
     this.hp = 100;
     this.alive = true;
     this.diff = DIFFICULTY.normal;
-    this.mesh = makeFighter(0xb02a3c, 0xff5a6e);
+    this.mesh = makeFighter(0xa8281f, 0xff5a4a);
+    holdWeapon(this.mesh, buildWeapon('rifle'));
+    this.shotT = -99; // time of the last shot, for the radar
     ctx.scene.add(this.mesh);
 
     this.blocked = new Uint8Array(N * N);
@@ -257,6 +286,7 @@ export class Bot {
     const muzzle = eye.clone().addScaledVector(dir, 0.6);
     r.segs.forEach(([a, b], k) => this.ctx.tracer(k === 0 ? muzzle : a, b, 0xff6a5a));
     sfx.botShot();
+    this.shotT = performance.now();
     if (r.hit) this.ctx.damagePlayer(this.diff.dmg, this.pos);
     else if (r.point) this.ctx.burst(r.point, 0xff6a5a, 2);
   }

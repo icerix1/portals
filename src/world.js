@@ -70,13 +70,21 @@ function addBox(scene, x0, y0, z0, x1, y1, z1, kind, extra = {}) {
 export const SPAWNS = [
   [0, -25], [0, 25], [-25, 0], [25, 0], [-24, 24], [24, -24],
 ];
-// Fixed supplies (on the high platforms, reachable only with portals).
-export const SUPPLY_POINTS = [
-  [24, 4.0, 24], [-24, 4.0, -24], [0, 1.8, 0],
+// Pick-up pads, arena-shooter style: each weapon lives at fixed spots and has
+// to be collected there. `y` is the height of the surface the pad sits on.
+// The railgun and one health pack are on the high platforms, which can only
+// be reached with portals.
+export const PADS = [
+  { kind: 'rifle', p: [-22, 0, 10] },
+  { kind: 'rifle', p: [22, 0, -10] },
+  { kind: 'shotgun', p: [22, 0, 10] },
+  { kind: 'shotgun', p: [-22, 0, -10] },
+  { kind: 'launcher', p: [0, 1, 0] },
+  { kind: 'rail', p: [24, 3.2, 24] },
+  { kind: 'health', p: [-24, 3.2, -24] },
+  { kind: 'health', p: [-12, 0, 0] },
+  { kind: 'health', p: [12, 0, 0] },
 ];
-
-// Where the special weapons appear.
-export const WEAPON_POINTS = [[-22, 0.8, 10], [22, 0.8, -10]];
 
 export function buildWorld(scene) {
   const A = ARENA, T = 2, H = 9;
