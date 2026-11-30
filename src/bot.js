@@ -17,10 +17,10 @@ export const DIFFICULTY = {
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
-// Ray against a standing fighter (two stacked spheres). Returns distance or null.
+// Ray against a fighter (the ball body plus a small sphere for the feet). Returns distance or null.
 export function rayFighter(o, d, maxT, pos) {
   let best = null;
-  for (const [dy, r] of [[0.42, 0.42], [-0.38, 0.45]]) {
+  for (const [dy, r] of [[-0.1, 0.6], [-0.6, 0.3]]) {
     _a.set(pos.x - o.x, pos.y + dy - o.y, pos.z - o.z);
     const proj = _a.dot(d);
     if (proj < 0) continue;
@@ -32,50 +32,101 @@ export function rayFighter(o, d, maxT, pos) {
   return best;
 }
 
-// Robot model shared by the bot and the player's own body (lobby, portal
-// views, replay). Local -Z is forward. userData.body / userData.glow are the
-// materials to recolour; userData.mount is where the held weapon hangs.
-export function makeFighter(bodyColor, glowColor) {
+// Round, cute fighter shared by the bot and the player's own body (lobby,
+// portal views, replay): a ball with big eyes, tiny arms and tiny legs.
+// Local -Z is forward. userData.body / glow / trim are the materials to
+// recolour; userData.mount is where the held weapon hangs.
+export function makeFighter(bodyColor, glowColor, mood = 'happy') {
   const g = new THREE.Group();
-  const body = new THREE.MeshLambertMaterial({ color: bodyColor, emissive: glowColor, emissiveIntensity: 0.1 });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x161a26 });
-  const mid = new THREE.MeshLambertMaterial({ color: 0x2b3142 });
+  const body = new THREE.MeshLambertMaterial({ color: bodyColor, emissive: glowColor, emissiveIntensity: 0.08 });
+  const trim = new THREE.MeshLambertMaterial({ color: glowColor });
   const glow = new THREE.MeshBasicMaterial({ color: glowColor });
-  const add = (w, h, d, x, y, z, m, rx = 0, rz = 0) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const cream = new THREE.MeshLambertMaterial({ color: 0xfff3e2 });
+  const ink = new THREE.MeshBasicMaterial({ color: 0x14121c });
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const pink = new THREE.MeshBasicMaterial({ color: 0xff9bb8 });
+  const ball = (r, x, y, z, m, sx = 1, sy = 1, sz = 1, parent = g) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m);
     mesh.position.set(x, y, z);
-    mesh.rotation.set(rx, 0, rz);
-    g.add(mesh);
+    mesh.scale.set(sx, sy, sz);
+    parent.add(mesh);
     return mesh;
   };
-  // legs and boots
+  // Everything that squashes and stretches together lives in `torso`.
+  const torso = new THREE.Group();
+  g.add(torso);
+  ball(0.56, 0, -0.12, 0, body, 1, 0.95, 0.97, torso);
+  ball(0.36, 0, -0.26, -0.3, cream, 1, 0.9, 0.62, torso); // tummy
+  const eyes = [];
   for (const sx of [-1, 1]) {
-    add(0.2, 0.36, 0.24, sx * 0.15, -0.34, 0, dark);
-    add(0.17, 0.3, 0.2, sx * 0.15, -0.62, 0.01, mid);
-    add(0.2, 0.1, 0.3, sx * 0.15, -0.8, -0.03, dark);
-    add(0.06, 0.16, 0.26, sx * 0.25, -0.34, 0, body);
+    const eye = new THREE.Group();
+    eye.position.set(sx * 0.2, -0.02, -0.49);
+    eye.rotation.y = sx * -0.36;
+    torso.add(eye);
+    ball(0.105, 0, 0, 0, ink, 1, 1.4, 0.55, eye);
+    ball(0.04, sx * -0.03, 0.06, -0.05, white, 1, 1, 0.6, eye); // sparkle
+    ball(0.02, sx * 0.035, -0.06, -0.05, white, 1, 1, 0.6, eye);
+    eyes.push(eye);
+    ball(0.075, sx * 0.36, -0.2, -0.4, pink, 1, 0.62, 0.4, torso).rotation.y = sx * -0.7; // blush
+    if (mood === 'grumpy') {
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.04), ink);
+      brow.position.set(sx * 0.2, 0.15, -0.52);
+      brow.rotation.set(0, sx * -0.36, sx * 0.45);
+      torso.add(brow);
+    }
   }
-  add(0.46, 0.16, 0.28, 0, -0.1, 0, mid); // hips
-  add(0.4, 0.26, 0.26, 0, 0.08, 0, dark); // waist
-  add(0.58, 0.34, 0.34, 0, 0.34, 0, body); // chest
-  add(0.3, 0.1, 0.36, 0, 0.36, -0.005, glow); // chest light
-  add(0.36, 0.38, 0.14, 0, 0.3, 0.22, mid); // backpack
-  add(0.08, 0.2, 0.08, -0.12, 0.56, 0.24, dark);
-  for (const sx of [-1, 1]) add(0.2, 0.14, 0.34, sx * 0.37, 0.47, 0, body, 0, sx * -0.2); // shoulders
-  add(0.16, 0.1, 0.16, 0, 0.55, 0, dark); // neck
-  add(0.32, 0.3, 0.34, 0, 0.72, 0, mid); // head
-  add(0.34, 0.08, 0.3, 0, 0.84, 0.02, body);
-  add(0.3, 0.1, 0.06, 0, 0.73, -0.17, glow); // visor
-  // arms: the right hand on the grip, the left under the barrel
-  add(0.13, 0.32, 0.15, 0.37, 0.27, -0.04, dark, 0.5);
-  add(0.12, 0.13, 0.34, 0.33, 0.1, -0.24, body, 0, 0);
-  add(0.13, 0.3, 0.15, -0.36, 0.28, -0.1, dark, 0.9);
-  add(0.12, 0.13, 0.36, -0.2, 0.13, -0.36, body, 0, 0).rotation.y = -0.6;
+  ball(0.035, 0, -0.17, -0.545, ink, mood === 'grumpy' ? 1.6 : 1.1, mood === 'grumpy' ? 0.45 : 0.8, 0.5, torso); // mouth
+  if (mood === 'grumpy') {
+    // little horns
+    for (const sx of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 10), trim);
+      horn.position.set(sx * 0.24, 0.44, 0);
+      horn.rotation.z = sx * -0.45;
+      torso.add(horn);
+    }
+  } else {
+    // antenna with a glowing bobble
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 6), ink);
+    stalk.position.set(0, 0.5, 0.02);
+    torso.add(stalk);
+    ball(0.075, 0, 0.65, 0.02, glow, 1, 1, 1, torso);
+  }
+  // Legs and arms hang from pivots so they can swing.
+  const limb = (x, y, z, len, handR, footShape) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, z);
+    g.add(pivot);
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, len, 8), body);
+    seg.position.y = -len / 2;
+    pivot.add(seg);
+    if (footShape) ball(handR, 0, -len - 0.03, -0.05, trim, 1, 0.68, 1.4, pivot);
+    else ball(handR, 0, -len - 0.04, 0, trim, 1, 1, 1, pivot);
+    return pivot;
+  };
+  const legs = [limb(-0.2, -0.55, 0, 0.16, 0.14, true), limb(0.2, -0.55, 0, 0.16, 0.14, true)];
+  const arms = [limb(-0.5, -0.06, -0.02, 0.15, 0.1, false), limb(0.5, -0.06, -0.02, 0.15, 0.1, false)];
+  arms[0].rotation.z = -0.5;
+  arms[1].rotation.set(-1.25, 0, 0.35); // the right arm reaches forward to hold the weapon
   const mount = new THREE.Group();
-  mount.position.set(0.2, 0.12, -0.42);
+  mount.position.set(0.47, -0.2, -0.36);
+  mount.scale.setScalar(0.85);
   g.add(mount);
-  g.userData = { body, glow, mount };
+  g.userData = { body, glow, trim, mount, legs, arms, eyes, torso };
   return g;
+}
+// Idle breathing and blinking, plus swinging limbs while moving.
+// `stride` advances with distance walked; `moving` is 0..1.
+export function animateFighter(f, time, stride = 0, moving = 0) {
+  const u = f.userData;
+  const swing = Math.sin(stride) * 0.9 * moving;
+  u.legs[0].rotation.x = swing;
+  u.legs[1].rotation.x = -swing;
+  u.arms[0].rotation.x = -swing * 0.8;
+  const breathe = Math.sin(time * 3) * 0.02 + Math.abs(Math.sin(stride)) * 0.04 * moving;
+  u.torso.scale.set(1 - breathe * 0.6, 1 + breathe, 1 - breathe * 0.6);
+  u.torso.position.y = Math.abs(Math.sin(stride)) * 0.05 * moving;
+  const blink = (time % 3.3) < 0.13 ? 0.12 : 1;
+  for (const e of u.eyes) e.scale.y = blink;
 }
 // Puts a weapon model in the fighter's hands (replacing the previous one).
 export function holdWeapon(fighter, model) {
@@ -95,7 +146,7 @@ export class Bot {
     this.hp = 100;
     this.alive = true;
     this.diff = DIFFICULTY.normal;
-    this.mesh = makeFighter(0xa8281f, 0xff5a4a);
+    this.mesh = makeFighter(0xe5503f, 0xffc23b, 'grumpy');
     holdWeapon(this.mesh, buildWeapon('rifle'));
     this.shotT = -99; // time of the last shot, for the radar
     ctx.scene.add(this.mesh);
@@ -132,7 +183,7 @@ export class Bot {
     this.flash = 0; this.walk = 0;
   }
 
-  eye(out) { return out.set(this.pos.x, this.pos.y + 0.55, this.pos.z); }
+  eye(out) { return out.set(this.pos.x, this.pos.y + 0.1, this.pos.z); }
 
   cellOf(x, z) {
     const ix = Math.min(N - 1, Math.max(0, Math.floor(x + ARENA)));
@@ -436,11 +487,12 @@ export class Bot {
 
     // ----- visuals -----
     this.walk += Math.hypot(this.vel.x, this.vel.z) * dt * 2.2;
-    m.position.set(this.pos.x, this.pos.y + Math.abs(Math.sin(this.walk)) * 0.06, this.pos.z);
+    m.position.copy(this.pos);
     m.rotation.y = this.yaw;
+    animateFighter(m, performance.now() / 1000, this.walk * 1.6, Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4));
     if (this.flash > 0) {
       this.flash -= dt;
-      m.userData.body.emissiveIntensity = this.flash > 0 ? 2.2 : 0.12;
+      m.userData.body.emissiveIntensity = this.flash > 0 ? 1.6 : 0.08;
     }
   }
 }

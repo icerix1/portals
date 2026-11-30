@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, boxes, rayBoxes, pointInBoxes, PADS, ARENA } from './world.js';
 import { PortalPair, PortalRenderer, LINKED, ALL_PORTALS, tracePortals, PW, PH, PLAYER_COLORS, BOT_COLORS } from './portals.js';
-import { Bot, DIFFICULTY, makeFighter, holdWeapon, rayFighter, BODY_Y } from './bot.js';
+import { Bot, DIFFICULTY, makeFighter, animateFighter, holdWeapon, rayFighter, BODY_Y } from './bot.js';
 import { WEAPONS, weaponIndex, buildWeapon } from './weapons.js';
 import { initAudio, setVolume, sfx, music } from './audio.js';
 
@@ -63,7 +63,7 @@ const freshAmmo = () => ({
   owned: WEAPONS.map((w, i) => i === 0),
 });
 const game = {
-  state: 'menu', // menu | playing | paused | over
+  state: 'gate', // gate | menu | playing | paused | over
   phase: 'countdown', // countdown | fight | roundEnd | replay
   phaseT: 0, round: 0, you: 0, bot: 0, time: 0, lastCount: 0, roundTime: 0,
   weapon: 0, ...freshAmmo(), fireCd: 0, swapT: 0, pumpT: 0,
@@ -85,6 +85,7 @@ function paintAvatar() {
   u.body.color.set(save.suit);
   u.body.emissive.set(save.glow);
   u.glow.color.set(save.glow);
+  u.trim.color.set(save.glow);
 }
 
 // First-person weapons: one model per weapon, only the one in hand is shown.
@@ -485,7 +486,7 @@ function startRound() {
   announce(`Round ${game.round}`, `First to ${save.target}`, 1.2);
 }
 function showScreen(name) {
-  for (const id of ['menu', 'over', 'pause']) $(id).classList.toggle('hidden', id !== name);
+  for (const id of ['gate', 'menu', 'over', 'pause']) $(id).classList.toggle('hidden', id !== name);
   $('hud').classList.toggle('hidden', name !== 'hud' && name !== 'pause');
 }
 function startMatch() {
@@ -601,13 +602,17 @@ function updateLobby(dt) {
   const wide = camera.aspect > 1.25, locker = game.tab === 'locker' && game.state === 'menu';
   const side = wide ? (game.state === 'over' ? -1.7 : 1) : 0;
   // Looking to one side of the character pushes it to the other side of the screen.
-  _lp.set(LOBBY.x - 0.5 * side, LOBBY.y + 0.3, LOBBY.z + (locker ? 2.6 : 3.15));
-  _ll.set(LOBBY.x - (locker ? 0.95 : 1.3) * side, LOBBY.y + 0.12, LOBBY.z);
+  _lp.set(LOBBY.x - 0.45 * side, LOBBY.y + 0.12, LOBBY.z + (locker ? 2.2 : 2.7));
+  _ll.set(LOBBY.x - (locker ? 0.8 : 1.1) * side, LOBBY.y - 0.12, LOBBY.z);
   const k = 1 - Math.exp(-4 * dt);
   lobbyCam.pos.lerp(_lp, k); lobbyCam.look.lerp(_ll, k);
   camera.position.copy(lobbyCam.pos);
   camera.lookAt(lobbyCam.look);
-  avatar.position.set(LOBBY.x, LOBBY.y + Math.sin(game.time * 1.7) * 0.012, LOBBY.z);
+  // A little hop every few seconds.
+  const hop = Math.max(0, Math.sin(game.time * 2.2)) ** 6 * 0.16;
+  avatar.position.set(LOBBY.x, LOBBY.y + hop, LOBBY.z);
+  animateFighter(avatar, game.time, game.time * 4, hop > 0.01 ? 0.5 : 0);
+  avatar.userData.arms[0].rotation.z = -0.5 - Math.max(0, Math.sin(game.time * 0.7)) ** 8 * 1.9; // a wave now and then
   avatar.rotation.y = Math.PI + (locker ? game.time * 0.6 : -0.3 * side + Math.sin(game.time * 0.5) * 0.22);
   lobbyLight.intensity = 26;
 }
@@ -675,6 +680,8 @@ function updateReplay(dt) {
   avatar.rotation.y = a.py;
   bot.mesh.position.set(mix(a.b, b.b, 0), mix(a.b, b.b, 1), mix(a.b, b.b, 2));
   bot.mesh.rotation.y = a.by;
+  animateFighter(avatar, replay.t, replay.t * 9, Math.min(1, Math.hypot(b.p[0] - a.p[0], b.p[2] - a.p[2]) * 30));
+  animateFighter(bot.mesh, replay.t, replay.t * 9, Math.min(1, Math.hypot(b.b[0] - a.b[0], b.b[2] - a.b[2]) * 30));
   // Replay the shots and sparks of that moment (not logged a second time).
   while (replay.fx < d.fx.length && d.fx[replay.fx].t <= replay.t) {
     const f = d.fx[replay.fx++];
@@ -695,17 +702,26 @@ function updateReplay(dt) {
   }
 }
 
+// Fullscreen hides the browser bars; on phones it also turns the screen to
+// landscape. Both are best effort: some browsers (iPhone Safari) refuse.
+function goFullscreen() {
+  try {
+    const el = document.documentElement;
+    const land = () => { if (!isTouch) return; try { const o = screen.orientation.lock('landscape'); if (o && o.catch) o.catch(() => {}); } catch { /* unsupported */ } };
+    if (document.fullscreenElement || document.webkitFullscreenElement) { land(); return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const r = req ? req.call(el) : null;
+    if (r && r.then) r.then(land).catch(() => {}); else land();
+  } catch { /* unsupported */ }
+}
+function toggleFullscreen() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit) exit.call(document);
+  } else goFullscreen();
+}
 function lock() {
-  if (isTouch) {
-    // Phones have no pointer lock: go fullscreen landscape instead (best effort).
-    try {
-      const el = document.documentElement;
-      const r = el.requestFullscreen ? el.requestFullscreen() : null;
-      const land = () => { try { const o = screen.orientation.lock('landscape'); if (o && o.catch) o.catch(() => {}); } catch { /* unsupported */ } };
-      if (r && r.then) r.then(land).catch(() => {}); else land();
-    } catch { /* unsupported */ }
-    return;
-  }
+  if (isTouch) { goFullscreen(); return; }
   try {
     const r = canvas.requestPointerLock();
     if (r && r.catch) r.catch(() => {});
@@ -774,6 +790,15 @@ document.addEventListener('pointerdown', (e) => {
 document.addEventListener('pointerover', (e) => {
   if (!isTouch && e.target.closest && e.target.closest('button') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('button') === e.target.closest('button'))) sfx.uiHover();
 });
+// Entry screen: one tap starts the audio and goes fullscreen, then the lobby.
+$('enter').addEventListener('click', () => {
+  initAudio();
+  goFullscreen();
+  sfx.uiStart();
+  game.state = 'menu';
+  showScreen('menu');
+});
+$('fs').addEventListener('click', toggleFullscreen);
 $('start').addEventListener('click', startMatch);
 $('retry').addEventListener('click', startMatch);
 $('to-menu').addEventListener('click', toMenu);
@@ -1330,6 +1355,8 @@ function syncCamera() {
   camera.rotation.set(player.pitch, player.yaw, player.roll);
   avatar.position.set(player.pos.x, player.pos.y + (BODY_Y - HY), player.pos.z);
   avatar.rotation.y = player.yaw;
+  avatar.userData.arms[0].rotation.z = -0.5;
+  animateFighter(avatar, game.time, player.stride * 2.9, player.onGround ? Math.min(1, Math.hypot(player.vel.x, player.vel.z) / 5) : 0);
 }
 
 // ---------- Main loop ----------
@@ -1369,7 +1396,7 @@ function step(dt) {
       game.beat -= dt;
       if (low && game.beat <= 0) { game.beat = 0.85; sfx.heartbeat(); }
     }
-  } else if (game.state === 'menu' || game.state === 'over') {
+  } else if (game.state !== 'paused') {
     updateEvents(dt);
     updateLobby(dt);
   }

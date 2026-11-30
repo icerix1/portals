@@ -95,8 +95,21 @@
     </div>
   </div>
 
+  <!-- ================= Entry ================= -->
+  <div id="gate" class="screen">
+    <div class="gate-box">
+      <span class="cap">Portal arena shooter</span>
+      <h1>BREACH</h1>
+      <button id="enter" class="play">
+        <b>Enter</b>
+        <span>Sound on · fullscreen</span>
+      </button>
+      <p>Best with headphones. On a phone, hold it sideways.</p>
+    </div>
+  </div>
+
   <!-- ================= Lobby ================= -->
-  <div id="menu" class="screen" data-tab="play">
+  <div id="menu" class="screen hidden" data-tab="play">
     <header class="topbar">
       <div class="logo">
         <b>BREACH</b>
@@ -108,6 +121,7 @@
         <button class="tab" data-tab="settings"><i>03</i>Settings</button>
         <button class="tab" data-tab="manual"><i>04</i>Manual</button>
       </nav>
+      <button id="fs" class="fs" aria-label="Toggle fullscreen"><i></i>Fullscreen</button>
       <div class="profile">
         <div class="chip"></div>
         <div>
@@ -180,7 +194,7 @@
           <button class="sw" data-k="suit" data-v="#d8dbe2" style="--c:#d8dbe2" aria-label="White"></button>
           <button class="sw" data-k="suit" data-v="#39404f" style="--c:#39404f" aria-label="Graphite"></button>
         </div>
-        <h2><i>C</i>Visor and lights</h2>
+        <h2><i>C</i>Hands, feet and antenna</h2>
         <div class="swatches">
           <button class="sw" data-k="glow" data-v="#7de3ff" style="--c:#7de3ff" aria-label="Cyan"></button>
           <button class="sw" data-k="glow" data-v="#7dff4b" style="--c:#7dff4b" aria-label="Lime"></button>

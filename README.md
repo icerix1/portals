@@ -47,10 +47,14 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 
 ## Lobby
 
+The game opens on an entry screen: its button starts the audio and switches to fullscreen (browsers only allow both after a tap). A fullscreen toggle also sits in the lobby's top bar.
+
+The fighters are round little characters with big eyes, tiny arms and tiny legs; they blink, breathe and swing their limbs when they walk.
+
 The menu shows your character standing in the arena, with four tabs:
 
 - **Play**: game mode and match rules (bot difficulty, rounds to win, random events).
-- **Locker**: callsign, suit colour and visor colour, applied to the character live.
+- **Locker**: callsign, body colour and accent colour (hands, feet and antenna), applied to the character live.
 - **Settings**: look sensitivity, field of view, invert look, music and effects volume.
 - **Manual**: controls, where each weapon is, and the things worth knowing.
 
