@@ -20,8 +20,9 @@ export const newInventory = () => ({
   owned: WEAPONS.map((w, i) => i === 0),
 });
 
-// The blade every fighter carries as a secondary: a quick close-range hit.
-export const MELEE = { name: 'Blade', dmg: 45, range: 2.4, cooldown: 0.6, color: 0x7dffd8 };
+// Fists: the melee option every fighter always has. Put the gun away and the
+// fire button throws punches instead.
+export const MELEE = { name: 'Fists', dmg: 30, range: 2.3, cooldown: 0.34 };
 
 const METAL = new THREE.MeshLambertMaterial({ color: 0x2c3342, emissive: 0x10141c });
 const STEEL = new THREE.MeshLambertMaterial({ color: 0x66728c, emissive: 0x161b26 });
@@ -95,16 +96,23 @@ export function buildWeapon(id) {
   return g;
 }
 
-// The melee blade: a short handle with a glowing edge. Local -Z is the tip.
-export function buildBlade() {
-  const g = new THREE.Group();
-  const add = (sx, sy, sz, x, y, z, m) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m);
-    mesh.position.set(x, y, z);
-    g.add(mesh);
+// First-person fists: two round hands in the fighter's accent colour.
+// Returns { group, left, right, material }.
+export function buildFists(color) {
+  const group = new THREE.Group();
+  const material = new THREE.MeshLambertMaterial({ color });
+  const make = (x) => {
+    const hand = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), material);
+    const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), material);
+    thumb.position.set(-Math.sign(x) * 0.055, 0.03, -0.03);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.3, 8), METAL);
+    arm.rotation.x = Math.PI / 2;
+    arm.position.z = 0.2;
+    hand.add(ball, thumb, arm);
+    hand.position.set(x, 0, 0);
+    group.add(hand);
+    return hand;
   };
-  add(0.035, 0.04, 0.16, 0, 0, 0.06, METAL);
-  add(0.09, 0.03, 0.03, 0, 0, -0.03, STEEL);
-  add(0.012, 0.06, 0.5, 0, 0, -0.3, glow(MELEE.color));
-  return g;
+  return { group, left: make(-0.36), right: make(0.02), material };
 }

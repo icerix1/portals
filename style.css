@@ -489,3 +489,17 @@ body.touch #jet span { display: none; }
 body.touch #buffs { font-size: 10px; }
 .rule .seg { flex-wrap: wrap; justify-content: flex-end; }
 body.touch .opt { min-width: 34px; padding: 6px 7px; }
+
+/* Gun / fists selector */
+#stance { position: absolute; right: 22px; bottom: 250px; display: flex; align-items: center; gap: 6px; }
+#stance .st { display: grid; gap: 1px; min-width: 92px; padding: 5px 10px; text-align: left; background: var(--panel); border-bottom: 3px solid transparent; color: var(--mute); }
+#stance .st i { font-style: normal; font-weight: 600; font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; }
+#stance .st b { font-weight: 700; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+#stance .st.on { color: var(--bg); background: var(--ink); border-bottom-color: var(--acc); }
+#stance kbd { font-size: 11px; }
+body.touch #stance { right: auto; left: 50%; bottom: 10px; transform: translateX(-50%); gap: 4px; }
+body.touch #stance kbd { display: none; }
+body.touch #stance .st { min-width: 66px; padding: 3px 8px; }
+body.touch #stance .st b { font-size: 12px; }
+body.touch #stance .st i { font-size: 8px; }
+#b-melee { border-color: var(--ink); }

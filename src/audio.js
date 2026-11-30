@@ -101,7 +101,8 @@ export const sfx = {
   shell() { tone(420, 0.04, 'triangle', 0.22, 300); noise(0.03, 0.2, 2600); },
   pump() { noise(0.07, 0.35, 1500); noise(0.07, 0.35, 2100, 0.13); },
   swap() { noise(0.05, 0.2, 2600, 0, HP); tone(260, 0.04, 'triangle', 0.12); },
-  slash() { noise(0.12, 0.4, 5200, 0, HP); tone(900, 0.1, 'sawtooth', 0.14, 240); },
+  swing() { noise(0.09, 0.22, 1800, 0, HP); },
+  punch() { noise(0.07, 0.6, 600); tone(150, 0.1, 'sine', 0.5, 60); },
   // movement
   jet() { noise(0.1, 0.13, 900); },
   step() { noise(0.045, 0.16, 520 + Math.random() * 180); },

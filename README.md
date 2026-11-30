@@ -26,7 +26,7 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | Mouse | Aim |
 | `Space` / `Shift` | Jump (hold in the air: jetpack) / sprint |
 | Left click | Shoot |
-| `V` or middle click | Blade (melee) |
+| `V` or middle click | Switch between gun and fists |
 | `R` | Reload |
 | `1`–`5` or wheel | Switch weapon |
 | `Q` / `E` | Open the violet / green portal; press again to close it |
@@ -44,7 +44,8 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | **Fire** | Shoot (drag it to aim while firing) |
 | **P1** / **P2** | Open the violet / green portal; tap again to close it |
 | **Jump** | Jump; keep it held for the jetpack |
-| **Hit**, **Load**, **Swap** | Blade, reload, switch weapon |
+| **Fist** / **Gun** (or tap the selector) | Switch between gun and fists |
+| **Load**, **Swap** | Reload, switch weapon |
 | **II** | Pause |
 
 ## Lobby
@@ -76,7 +77,7 @@ The bot plays by the same rules as you: same body and physics, same jetpack, sam
 
 - It starts with the sidearm and goes to the pads for weapons, health when it is hurt, and power-ups.
 - It reloads (which leaves it unable to shoot for a moment), switches weapon by range, jumps, and uses the jetpack to climb.
-- It can also hit you with its blade if you get too close, and with shots through a portal.
+- It can also punch you if you get too close, and hit you with shots through a portal.
 - When you are far away or out of sight it opens one portal near you and one next to itself, then walks through to flank you.
 
 It has a difficulty (how well it shoots) and a style (how it likes to fight):
@@ -90,7 +91,7 @@ It has a difficulty (how well it shoots) and a style (how it likes to fight):
 ## Movement
 
 - **Jetpack**: keep jump held once you are in the air. The fuel runs out in about a second and comes back by itself after a short pause.
-- **Blade**: a quick close-range hit that is always available, whatever weapon is in hand.
+- **Fists**: the melee option you always have. A selector in the HUD shows whether the gun or the fists are up; with the fists up they show in your hands, the fire button throws punches (alternating hands), and you run a little faster. Picking any weapon brings the gun back.
 
 ## The arena moves
 

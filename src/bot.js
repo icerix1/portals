@@ -675,12 +675,12 @@ export class Bot {
           this._shoot(w);
         }
       }
-      // Blade: when the player is right on top of it.
+      // A punch when the player is right on top of it.
       if (this.meleeCd <= 0 && this.pos.distanceTo(player.pos) < 2.0 && this.los) {
         this.meleeCd = 1.1;
-        this.ctx.burst(_a.copy(this.pos).lerp(player.pos, 0.6), 0x7dffd8, 14, 4);
-        sfx.slash();
-        this.ctx.damagePlayer(34 * this.diff.dmg * (this.fx.quad > 0 ? 2 : 1), this.pos, 'Blade');
+        this.ctx.burst(_a.copy(this.pos).lerp(player.pos, 0.6), 0xffffff, 14, 4);
+        sfx.punch();
+        this.ctx.damagePlayer(30 * this.diff.dmg * (this.fx.quad > 0 ? 2 : 1), this.pos, 'Fists');
       }
     }
 

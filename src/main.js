@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { initWorld, loadArena, setShift, moverOffset, arena, lights, floorMat, ARENA_COUNT, boxes, rayBoxes, pointInBoxes, ARENA } from './world.js';
 import { PortalPair, PortalRenderer, LINKED, ALL_PORTALS, tracePortals, PW, PH, PLAYER_COLORS, BOT_COLORS } from './portals.js';
 import { Bot, DIFFICULTY, STYLES, makeFighter, animateFighter, holdWeapon, rayFighter, BODY_Y } from './bot.js';
-import { WEAPONS, MELEE, weaponIndex, buildWeapon, buildBlade, newInventory } from './weapons.js';
+import { WEAPONS, MELEE, weaponIndex, buildWeapon, buildFists, newInventory } from './weapons.js';
 import { HX, HY, moveAxis, depenetrate, jetpack } from './physics.js';
 import { initAudio, setVolume, sfx, music } from './audio.js';
 
@@ -57,7 +57,7 @@ const player = {
   pos: new THREE.Vector3(), vel: new THREE.Vector3(),
   yaw: 0, pitch: 0, roll: 0, onGround: false, hp: 100, inPortal: null, stride: 0, airT: 0,
   fx: { quad: 0, haste: 0, shield: 0 }, // power-ups: seconds left, or shield points
-  jet: { fuel: 1, rest: 0 }, jetSnd: 0, meleeT: 0, meleeCd: 0,
+  jet: { fuel: 1, rest: 0 }, jetSnd: 0, punchT: 0, punchCd: 0, punchHand: 0,
 };
 // Only the sidearm at the start of a round; the rest come from the pads.
 const freshAmmo = () => { const { ammo, reserve, owned } = newInventory(); return { ammo, reserve, owned }; };
@@ -67,7 +67,7 @@ const game = {
   phaseT: 0, round: 0, you: 0, bot: 0, time: 0, lastCount: 0, roundTime: 0,
   weapon: 0, ...freshAmmo(), fireCd: 0, swapT: 0, pumpT: 0,
   firing: false, triggerHeld: false, nextPortal: 0, portalCd: 0, kick: 0,
-  hurt: 0, hurtFrom: null, annT: 0, beat: 0, tab: 'play', botStyle: 'trickster', sudden: false,
+  hurt: 0, hurtFrom: null, annT: 0, beat: 0, tab: 'play', botStyle: 'trickster', sudden: false, fists: false,
 };
 const newStats = () => ({ shots: 0, hits: 0, dealt: 0, taken: 0, portals: 0, trips: 0, time: 0 });
 let stats = newStats();
@@ -85,6 +85,7 @@ function paintAvatar() {
   u.body.emissive.set(save.glow);
   u.glow.color.set(save.glow);
   u.trim.color.set(save.glow);
+  fists.material.color.set(save.glow);
 }
 
 // First-person weapons: one model per weapon, only the one in hand is shown.
@@ -96,9 +97,10 @@ const views = WEAPONS.map((w) => {
   return m;
 });
 camera.add(gun);
-const blade = buildBlade();
-blade.visible = false;
-camera.add(blade);
+// The fists live in the same group as the guns, so they share its sway.
+const fists = buildFists(save.glow);
+fists.group.visible = false;
+gun.add(fists.group);
 const muzzle = new THREE.PointLight(0xffffff, 0, 12, 2);
 muzzle.position.set(0.2, -0.1, -0.8);
 camera.add(muzzle);
@@ -244,7 +246,7 @@ function takePad(p, isBot) {
     inv.ammo[i] = w.mag;
     inv.reserve[i] = w.give;
     feed(isBot ? `${who} picked up <b>${w.name}</b>` : `Picked up <b>${w.name}</b>`);
-    if (!isBot && game.weapon === 0 && !rl.on) setWeapon(i);
+    if (!isBot && game.weapon === 0 && !rl.on && !game.fists) setWeapon(i);
   } else if (inv.reserve[i] < w.give * 2) {
     inv.reserve[i] = Math.min(w.give * 2, inv.reserve[i] + w.give);
     if (!isBot) feed(`<b>${w.name}</b> ammo`);
@@ -360,15 +362,19 @@ function updateHud() {
   const segs = $('hp-segs').children;
   for (let i = 0; i < segs.length; i++) segs[i].classList.toggle('on', hp > i * 10);
   const w = WEAPONS[game.weapon];
-  $('weapon').textContent = w.name;
+  $('weapon').textContent = game.fists ? MELEE.name : w.name;
   const res = game.reserve[game.weapon];
-  $('ammo').textContent = game.ammo[game.weapon];
-  $('ammo').classList.toggle('dry', game.ammo[game.weapon] === 0);
-  $('reserve').textContent = res === Infinity ? '∞' : res;
+  $('ammo').textContent = game.fists ? '–' : game.ammo[game.weapon];
+  $('ammo').classList.toggle('dry', !game.fists && game.ammo[game.weapon] === 0);
+  $('reserve').textContent = game.fists || res === Infinity ? '∞' : res;
+  $('st-gun').classList.toggle('on', !game.fists);
+  $('st-fist').classList.toggle('on', game.fists);
+  $('st-gun-name').textContent = w.name;
+  if (isTouch && $('b-melee').textContent !== (game.fists ? 'Gun' : 'Fist')) $('b-melee').textContent = game.fists ? 'Gun' : 'Fist';
   for (let i = 0; i < WEAPONS.length; i++) {
     const el = $(`slot${i}`);
     el.classList.toggle('own', game.owned[i]);
-    el.classList.toggle('on', game.weapon === i);
+    el.classList.toggle('on', game.weapon === i && !game.fists);
     el.lastElementChild.textContent = !game.owned[i] ? '' : (game.reserve[i] === Infinity ? game.ammo[i] : game.ammo[i] + game.reserve[i]);
   }
   $('reload-ui').classList.toggle('hidden', !rl.on);
@@ -642,7 +648,7 @@ function startRound() {
   player.vel.set(0, 0, 0);
   player.yaw = 0; player.pitch = 0; player.roll = 0; player.hp = 100; player.inPortal = null;
   player.fx.quad = player.fx.haste = player.fx.shield = 0;
-  player.jet.fuel = 1; player.meleeT = 0;
+  player.jet.fuel = 1; player.punchT = 0;
   bot.diff = DIFFICULTY[save.difficulty];
   bot.reset(arena.spawn.bot[0], arena.spawn.bot[1], STYLES[game.botStyle]);
   Object.assign(game, { ...freshAmmo(), fireCd: 0, firing: false, nextPortal: 0, hurt: 0, hurtFrom: null });
@@ -1001,7 +1007,7 @@ window.addEventListener('keydown', (e) => {
     myPortals.clear();
     sfx.portalFail();
   } else if (e.code === 'KeyR') reload();
-  else if (e.code === 'KeyV') melee();
+  else if (e.code === 'KeyV') toggleFists();
   else if (/^Digit[1-5]$/.test(e.code)) setWeapon(Number(e.code[5]) - 1);
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
 });
@@ -1017,7 +1023,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) lock();
   if (game.phase === 'replay') { finishReplay(); return; }
   if (e.button === 0) { game.firing = true; game.triggerHeld = false; }
-  if (e.button === 1) { melee(); e.preventDefault(); }
+  if (e.button === 1) { toggleFists(); e.preventDefault(); }
   if (e.button === 2) placePortal(game.nextPortal, false);
 });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) game.firing = false; });
@@ -1046,6 +1052,10 @@ if (isTouch) {
     if (game.state !== 'playing') return;
     if (game.phase === 'replay') { finishReplay(); return; }
     for (const t of e.changedTouches) {
+      // The gun / fists selector can be tapped directly.
+      const inside = (id) => { const r = $(id).getBoundingClientRect(); return t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top - 6 && t.clientY <= r.bottom + 6; };
+      if (inside('st-fist')) { if (!game.fists) toggleFists(); continue; }
+      if (inside('st-gun')) { if (game.fists) toggleFists(); continue; }
       const btn = t.target.closest ? t.target.closest('[data-act]') : null;
       const act = btn ? btn.dataset.act : null;
       if (act === 'fire') {
@@ -1057,7 +1067,7 @@ if (isTouch) {
       } else if (act === 'p0') placePortal(0);
       else if (act === 'p1') placePortal(1);
       else if (act === 'reload') reload();
-      else if (act === 'melee') melee();
+      else if (act === 'melee') toggleFists();
       else if (act === 'swap') cycleWeapon(1);
       else if (act === 'pause') pauseGame();
       else if (t.clientX < window.innerWidth / 2 && !stick.active) {
@@ -1112,15 +1122,31 @@ if (isTouch) {
 // ---------- Weapons ----------
 function setWeapon(i, silent = false) {
   if (!game.owned[i]) return;
-  if (i === game.weapon && views[i].visible) return;
+  if (i === game.weapon && views[i].visible && !game.fists) return;
   rl.on = false;
+  game.fists = false;
+  fists.group.visible = false;
   game.weapon = i;
   game.fireCd = Math.max(game.fireCd, 0.3);
   game.swapT = 0.3;
   views.forEach((m, k) => { m.visible = k === i; });
   if (!silent) sfx.swap();
 }
+// Puts the gun away and the fists up, or back. While the fists are up the
+// fire button punches; picking any weapon brings the gun back.
+function toggleFists() {
+  if (game.state !== 'playing' || game.phase === 'replay') return;
+  if (game.fists) { setWeapon(game.weapon); return; }
+  rl.on = false;
+  game.fists = true;
+  game.swapT = 0.3;
+  game.fireCd = Math.max(game.fireCd, 0.25);
+  views.forEach((m) => { m.visible = false; });
+  fists.group.visible = true;
+  sfx.swap();
+}
 function cycleWeapon(step) {
+  if (game.fists) { setWeapon(game.weapon); return; }
   let i = game.weapon;
   do { i = (i + step + WEAPONS.length) % WEAPONS.length; } while (!game.owned[i]);
   if (i !== game.weapon) setWeapon(i);
@@ -1139,7 +1165,7 @@ function capacity(i) {
 }
 function reload() {
   const i = game.weapon, w = WEAPONS[i];
-  if (rl.on || game.phase === 'replay' || game.reserve[i] <= 0 || game.ammo[i] >= capacity(i)) return;
+  if (game.fists || rl.on || game.phase === 'replay' || game.reserve[i] <= 0 || game.ammo[i] >= capacity(i)) return;
   Object.assign(rl, { on: true, t: 0, type: w.reload.type, empty: game.ammo[i] === 0, out: false, in: false, rack: false });
   if (rl.type === 'mag') {
     rl.dur = rl.empty ? w.reload.tEmpty : w.reload.t;
@@ -1202,15 +1228,12 @@ function poseGun(dt) {
   }
   if (w.id === 'shotgun') rack = Math.max(rack, bump(1 - game.pumpT / 0.45));
   if (w.id === 'pistol') rack = Math.max(rack, game.kick);
-  // The blade: the gun dips out of the way while it sweeps across.
-  player.meleeT = Math.max(0, player.meleeT - dt);
-  const sw = player.meleeT > 0 ? 1 - player.meleeT / 0.28 : -1;
-  blade.visible = sw >= 0;
-  if (sw >= 0) {
-    blade.position.set(0.34 - sw * 0.5, -0.16 - Math.sin(sw * Math.PI) * 0.04, -0.34);
-    blade.rotation.set(0.2, 1.0 - sw * 2.0, -0.5);
-  }
-  const swap = Math.max(smooth(game.swapT / 0.3), sw >= 0 ? Math.sin(sw * Math.PI) * 0.9 : 0);
+  // Fists: the hand that is punching shoots forward and comes back.
+  player.punchT = Math.max(0, player.punchT - dt);
+  const jab = bump(1 - player.punchT / 0.24);
+  fists.right.position.set(0.02, -0.01, 0.06 - (player.punchHand === 0 ? jab * 0.42 : 0));
+  fists.left.position.set(-0.36 + (player.punchHand === 1 ? jab * 0.1 : 0), -0.01, 0.06 - (player.punchHand === 1 ? jab * 0.42 : 0));
+  const swap = smooth(game.swapT / 0.3);
   const speed = Math.hypot(player.vel.x, player.vel.z);
   const bob = player.onGround ? Math.sin(player.stride * 2.9) * Math.min(1, speed / 7) : 0;
   gun.position.set(0.17 + bob * 0.006, -0.17 - drop * 0.09 - swap * 0.22 - Math.abs(bob) * 0.008 - game.kick * 0.008, -0.42 + game.kick * 0.045);
@@ -1221,23 +1244,24 @@ function poseGun(dt) {
   u.slide.position.z += rack * (w.id === 'shotgun' ? 0.09 : 0.05);
 }
 
-// Secondary attack: a quick hit with the blade at arm's length.
-function melee() {
-  if (game.state !== 'playing' || game.phase !== 'fight' || player.meleeCd > 0 || player.hp <= 0) return;
-  player.meleeCd = MELEE.cooldown;
-  player.meleeT = 0.28;
-  rl.on = false;
-  game.fireCd = Math.max(game.fireCd, 0.3);
-  sfx.slash();
+// A punch: thrown with the fire button while the fists are up.
+function punch() {
+  if (player.punchCd > 0) return;
+  player.punchCd = MELEE.cooldown;
+  player.punchT = 0.24;
+  player.punchHand = 1 - player.punchHand;
+  sfx.swing();
+  stats.shots++;
   camera.updateMatrixWorld();
   const { origin, dir } = aim();
   const to = bot.pos.clone().sub(origin);
   const d = to.length();
   to.normalize();
   if (!bot.alive || d > MELEE.range || to.dot(dir) < 0.5 || rayBoxes(origin, to, d, true)) return;
-  stats.shots++; stats.hits++;
-  burst(bot.pos, MELEE.color, 22, 5);
-  bot.vel.addScaledVector(to, 9);
+  stats.hits++;
+  sfx.punch();
+  burst(bot.pos.clone().addScaledVector(to, -0.5), 0xffffff, 16, 5);
+  bot.vel.addScaledVector(to, 7);
   hitMarker(hurtBot(MELEE.dmg * (player.fx.quad > 0 ? 2 : 1), MELEE.name));
 }
 
@@ -1256,6 +1280,7 @@ function hitMarker(killed) {
 }
 
 function fire() {
+  if (game.fists) { punch(); return; }
   const i = game.weapon, w = WEAPONS[i];
   if (rl.on) {
     // A half-loaded shotgun can still be fired; that ends the reload.
@@ -1476,7 +1501,8 @@ function updatePlayer(dt) {
   let wx = -sin * f + cos * s, wz = -cos * f - sin * s;
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
-  const speed = (keys.ShiftLeft || keys.ShiftRight ? 10.5 : (stick.active ? 9 : 7)) * (player.fx.haste > 0 ? 1.35 : 1);
+  // Running with the gun put away is a little faster.
+  const speed = (keys.ShiftLeft || keys.ShiftRight ? 10.5 : (stick.active ? 9 : 7)) * (player.fx.haste > 0 ? 1.35 : 1) * (game.fists ? 1.12 : 1);
   const v = player.vel;
   const wasGround = player.onGround, fall = v.y;
   player.airT = player.onGround ? 0 : player.airT + dt;
@@ -1579,7 +1605,7 @@ function step(dt) {
     updateEvents(dt);
     updateShift(dt);
     updateReload(dt);
-    player.meleeCd -= dt;
+    player.punchCd -= dt;
     updatePlayer(dt);
     syncCamera();
     if (game.firing && game.phase !== 'countdown' && player.hp > 0) fire();
@@ -1634,7 +1660,7 @@ function step(dt) {
 // Hooks for automated tests.
 window.__game = {
   renderer, isTouch, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, myPortals, botPortals, camera, grenades, arena, shiftS, strikes,
-  get pads() { return pads; }, melee, loadArena, buildPads,
+  get pads() { return pads; }, toggleFists, loadArena, buildPads,
   step, startMatch, placePortal, keys, fire, reload, setWeapon, applyEvent, stats: () => stats,
 };
 
