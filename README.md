@@ -69,7 +69,7 @@ The buttons can be moved and resized: Settings → Touch buttons → Edit layout
 
 The game opens on an entry screen: its button starts the audio and switches to fullscreen (browsers only allow both after a tap). A fullscreen toggle also sits in the lobby's top bar.
 
-The fighters are perfectly round little balls with stubby arms, small feet, long ears, huge sparkly eyes, a cat smile and a tail. Their bodies are completely smooth, with a soft sheen and rim light that make them read as plush. Their markings (tummy, scarf, blush, inner ears) are painted per pixel by the skin shader, so the edges stay clean at any distance. Yours has floppy bunny ears; the bot is the grumpy cousin with pointed ears, a fang and a pointed tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
+The fighters are perfectly round little balls with stubby arms, small feet, long ears, huge sparkly eyes, a cat smile and a tail. Their bodies are completely smooth, with a soft sheen and rim light that make them read as plush. Their markings (tummy, blush, paws, feet, inner ears) are painted per pixel by the skin shader, so the edges stay clean at any distance. Yours has floppy bunny ears; the bot is the grumpy cousin with pointed ears, a fang and a pointed tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
 
 Each fighter is one continuous skin, not parts stuck together (and so are the first-person paws): the body, cheeks, ears, paws, feet and tail are soft shapes that melt into each other, and a single mesh is wrapped around the result when the game loads. Walking, floppy ears and the wave are morphs of that skin. Only the eyes, nose and mouth sit on top.
 
@@ -78,7 +78,7 @@ The first time you press Play you get a short practice: seven steps (move, jetpa
 The menu shows your character standing in the arena, with five tabs:
 
 - **Play**: game mode and match rules (bot difficulty, bot style, rounds to win, random events).
-- **Locker**: callsign, fur colour and accent colour, applied live to the whole character: the fur pick also tints the tummy, paws, tail and ears; the accent pick colours the scarf and feet.
+- **Locker**: callsign, fur colour and accent colour, applied live to the whole character: the fur pick also tints the tummy, paws, tail and ears; the accent pick colours the feet.
 - **Career**: totals across every match: record, win rate, rounds, best streak, accuracy, damage, favourite weapon, portal kills.
 - **Settings**: look sensitivity, field of view, invert look, aim assist and vibration (touch), keyboard bindings, touch button layout, graphics quality, music and effects volume.
 - **Manual**: controls, where each weapon is, and the things worth knowing.

@@ -56,7 +56,6 @@ function fighterShapes(grumpy, pose) {
   S.cone([0.5, -0.14, -0.08], [0.7, -0.24, -0.36], 0.085, 0.095, FUR, 0.05, 'arm');
   if (grumpy) S.cone([0, -0.4, 0.5], [0, -0.16, 0.9], 0.1, 0.03, ACCENT, 0.06); // pointed tail
   else S.ball([0, -0.42, 0.6], 0.14, LIGHT, 0.04); // puff tail
-  // Nothing else sticks out: the scarf is painted on, so the body stays smooth.
   return S.P;
 }
 
@@ -224,7 +223,7 @@ const WHITE = new THREE.Color(0xffffff), BLUSH = new THREE.Color(0xff8fb0);
 
 // The plush material. Colours are decided per pixel from the paint data, so
 // edges between colours are sharp at any distance. `markings` adds the tummy,
-// blush and scarf of a fighter. On top of the standard lighting it gets a soft
+// blush, paws and feet of a fighter. On top of the standard lighting it gets a soft
 // rim light and a little shade underneath, which is what gives it volume.
 function plushMaterial(markings) {
   const m = new THREE.MeshPhysicalMaterial({
@@ -280,11 +279,6 @@ function plushMaterial(markings) {
             float bl = min(length(vec3(p.x - 0.37, (p.y + 0.16) * 1.5, (p.z + 0.42) * 0.6)),
                            length(vec3(p.x + 0.37, (p.y + 0.16) * 1.5, (p.z + 0.42) * 0.6)));
             col = mix(col, uPink, (1.0 - smoothstep(0.045, 0.115, bl)) * 0.85 * body);
-            // scarf: a band round the lower body, with a darker trim line
-            float by = abs(p.y + 0.33 + 0.03 * p.z / max(length(p.xz), 1e-4));
-            float band = (1.0 - edge(by, 0.062)) * body;
-            col = mix(col, uAccent, band);
-            col = mix(col, uAccent * 0.55, band * edge(by, 0.05));
             // shade under the body and where the feet meet it
             col *= mix(0.7, 1.0, smoothstep(-0.78, -0.3, p.y));
           #endif
