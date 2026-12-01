@@ -616,7 +616,6 @@ body.touch #grab { display: none; }
 }
 .mode.online input:focus { outline: none; border-color: var(--acc); }
 #on-code { width: 84px; text-align: center; text-transform: uppercase; letter-spacing: 0.3em; font-weight: 700; }
-#on-server { flex: 1; font-size: 12px; letter-spacing: 0; }
 .mode.online .opt { height: 32px; padding: 0 12px; }
 #on-status { min-height: 1.2em; color: var(--acc); }
 #on-status.bad { color: var(--bot); }

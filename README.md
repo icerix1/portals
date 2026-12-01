@@ -270,7 +270,7 @@ Two people can play each other. One presses **Create room** in the lobby and get
 
 - A small server (`server/`) only pairs the two players and passes messages between them. Each browser runs its own player: it reports its position about 20 times a second, the shooter's game decides that a shot hit, and the victim's game applies the damage and announces a death. Portals, grenades and pads are replayed on both sides.
 - Random events, arena shifts and the kill replay are left out online. Weapons dropped on the floor are only visible to whoever dropped them.
-- The game needs the server's address: type it in the **Server** box of the Online Duel card (it is remembered). When the page is opened from `localhost` it uses `ws://localhost:8787`.
+- The game connects to the server at `wss://puffgate.onrender.com` (set as `SERVER` in `src/main.js`). When the page is opened from `localhost` it uses `ws://localhost:8787` instead.
 
 ### Running the server
 
@@ -282,7 +282,7 @@ npm install
 npm start
 ```
 
-On Render: create a **Web Service** from this repository with root directory `server`, build command `npm install` and start command `node server.js` (or use the `render.yaml` blueprint). The address to use in the game is the service URL with `wss://` in front, for example `wss://puffgate-server.onrender.com`. On the free plan the service sleeps after a while without use, so the first connection can take up to a minute.
+On Render: create a **Web Service** from this repository with root directory `server`, build command `npm install` and start command `node server.js` (or use the `render.yaml` blueprint). The address the game uses is the service URL with `wss://` in front. On the free plan the service sleeps after a while without use, so the first connection can take up to a minute.
 
 ## Analytics
 

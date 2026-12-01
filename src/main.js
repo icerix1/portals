@@ -2465,7 +2465,9 @@ function step(dt) {
 //    victim's game applies it (shield, barrier) and announces a death.
 //  - Portals, grenades and pads are replayed from the same inputs on both sides.
 // Random events, arena shifts and the kill replay are left out online.
-const DEFAULT_SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'ws://localhost:8787' : '';
+// The room server on Render. When the page is opened from localhost it talks
+// to a server running on the same machine instead.
+const SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'ws://localhost:8787' : 'wss://puffgate.onrender.com';
 const netSt = { pos: new THREE.Vector3(), yaw: 0, ground: true, weapon: 0, cloak: false, name: 'Rival', sendT: 0 };
 const r2 = (v) => [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
 const r3 = (v) => [Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4, Math.round(v.z * 1e4) / 1e4];
@@ -2479,8 +2481,7 @@ function onlineStatus(text, bad = false) {
   el.classList.toggle('bad', bad);
 }
 function onlineConnect(action) {
-  const url = (save.server || DEFAULT_SERVER).trim();
-  if (!/^wss?:\/\//.test(url)) { onlineStatus('Set the server address first (it starts with wss://)', true); return; }
+  const url = SERVER;
   if (action !== 'create' && !/^[A-Z]{4}$/.test(action)) { onlineStatus('Type the four letter room code', true); return; }
   if (game.online) game.online = false;
   onlineStatus('Connecting… a sleeping server can take up to a minute');
@@ -2604,8 +2605,6 @@ function onNet(m) {
 $('on-create').addEventListener('click', () => onlineConnect('create'));
 $('on-join').addEventListener('click', () => onlineConnect($('on-code').value.trim().toUpperCase()));
 $('on-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
-$('on-server').value = save.server || '';
-$('on-server').addEventListener('change', (e) => { save.server = e.target.value.trim(); persist(); });
 
 window.__game = {
   renderer, get isTouch() { return isTouch; }, setInputMode, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, myPortals, botPortals, camera, grenades, arena, shiftS, strikes,
