@@ -39,23 +39,23 @@ function shapeList() {
 // pose: { l, r: each foot forward (+) or back (-), ears: 0..1 swept back, wave: 0..1 }
 function fighterShapes(grumpy, pose) {
   const S = shapeList();
-  S.ball([0, -0.12, 0], 0.56, FUR, 0.12, [1, 0.95, 0.97]).body = true;
+  S.ball([0, -0.12, 0], 0.58, FUR, 0.1).body = true; // a plain round ball
   for (const sx of [-1, 1]) {
-    S.ball([sx * 0.3, -0.2, -0.34], 0.2, FUR, 0.26).body = true; // chubby cheeks
     const e = pose.ears;
-    if (grumpy) S.cone([sx * 0.2, 0.28, 0], [sx * 0.45, 0.8 - 0.07 * e, 0.3 * e], 0.17, 0.04, FUR, 0.16, 'ear');
-    else S.cone([sx * 0.17, 0.3, 0.02], [sx * 0.36, 0.9 - 0.1 * e, 0.04 + 0.34 * e], 0.108, 0.1, FUR, 0.16, 'ear');
+    if (grumpy) S.cone([sx * 0.22, 0.34, 0], [sx * 0.45, 0.84 - 0.07 * e, 0.3 * e], 0.15, 0.04, FUR, 0.07, 'ear');
+    else S.cone([sx * 0.2, 0.36, 0.02], [sx * 0.36, 0.95 - 0.1 * e, 0.04 + 0.34 * e], 0.1, 0.105, FUR, 0.07, 'ear');
     // feet, with a toe
     const leg = sx < 0 ? pose.l : pose.r;
-    const f = [sx * 0.2, -0.72 + 0.05 * Math.abs(leg), -0.04 - 0.17 * leg];
-    S.cone(f, [f[0], f[1] - 0.02, f[2] - 0.14], 0.15, 0.125, ACCENT, 0.14);
+    const f = [sx * 0.22, -0.74 + 0.05 * Math.abs(leg), -0.02 - 0.17 * leg];
+    S.cone(f, [f[0], f[1] - 0.01, f[2] - 0.12], 0.12, 0.11, ACCENT, 0.05, 'foot');
   }
   // paws: the left one swings (and can wave), the right one holds the weapon
   const swing = (pose.r - pose.l) * 0.06;
-  S.cone([-0.44, -0.12, -0.05], lerp3([-0.68, -0.22, -0.1 + swing], [-0.7, 0.2, -0.08], pose.wave), 0.1, 0.108, FUR, 0.15, 'arm');
-  S.cone([0.44, -0.12, -0.05], [0.62, -0.2, -0.3], 0.1, 0.108, FUR, 0.15, 'arm');
-  if (grumpy) S.cone([0, -0.4, 0.48], [0, -0.16, 0.9], 0.11, 0.03, ACCENT, 0.14); // pointed tail
-  else S.ball([0, -0.42, 0.56], 0.165, LIGHT, 0.12); // puff tail
+  // short stubby arms that stick out of the ball
+  S.cone([-0.5, -0.14, -0.06], lerp3([-0.78, -0.3, -0.1 + swing], [-0.76, 0.16, -0.1], pose.wave), 0.085, 0.095, FUR, 0.05, 'arm');
+  S.cone([0.5, -0.14, -0.08], [0.7, -0.24, -0.36], 0.085, 0.095, FUR, 0.05, 'arm');
+  if (grumpy) S.cone([0, -0.4, 0.5], [0, -0.16, 0.9], 0.1, 0.03, ACCENT, 0.06); // pointed tail
+  else S.ball([0, -0.42, 0.6], 0.14, LIGHT, 0.04); // puff tail
   // Nothing else sticks out: the scarf is painted on, so the body stays smooth.
   return S.P;
 }
@@ -206,11 +206,9 @@ function paintData(P, pos, nor, grumpy) {
     let onBody = 0;
     for (let k = 0; k < P.length; k++) {
       const p = P[k], wt = Math.exp(-(dd[k] - dmin) / 0.035);
-      if (p.tag === 'arm') {
-        const m = smooth(0.4, 0.72, tt[k]); // paler paws
-        acc[FUR] += wt * (1 - m); acc[LIGHT] += wt * m;
-      } else if (p.tag === 'ear') {
-        const m = smooth(0.1, -0.9, nz) * smooth(0.0, 0.34, tt[k]) * smooth(1.08, 0.72, tt[k]) * 1.6; // inside of the ear
+      if (p.tag === 'arm' || p.tag === 'foot') acc[FUR] += wt; // the shader paints paws and feet
+      else if (p.tag === 'ear') {
+        const m = smooth(0.1, -0.9, nz) * smooth(0.0, 0.34, tt[k]) * 1.6; // inside of the ear
         acc[FUR] += wt * (1 - m); acc[grumpy ? DARK : PINK] += wt * m;
       } else acc[p.cls] += wt;
       if (p.body) onBody += wt;
@@ -266,6 +264,15 @@ function plushMaterial(markings) {
           #ifdef MARKINGS
             float body = edge(vBody, 0.5);
             vec3 p = vRest;
+            // feet in the accent colour and pale paws, cut cleanly from the rest pose
+            float dBody = length(p - vec3(0.0, -0.12, 0.0)) - 0.58;
+            vec3 q = vec3(abs(p.x), p.y, p.z);
+            vec3 fa = vec3(0.22, -0.74, -0.02), fb = vec3(0.22, -0.75, -0.14);
+            float ft = clamp(dot(q - fa, fb - fa) / dot(fb - fa, fb - fa), 0.0, 1.0);
+            float dFoot = length(q - mix(fa, fb, ft)) - 0.115;
+            col = mix(col, uAccent, edge(dBody - dFoot, 0.0) * step(p.y, -0.5));
+            float tip = min(length(p - vec3(-0.78, -0.3, -0.1)), length(p - vec3(0.7, -0.24, -0.36)));
+            col = mix(col, uLight, 1.0 - edge(tip, 0.15));
             // pale tummy
             float tum = length(vec3(p.x, (p.y + 0.42) * 1.3, (p.z + 0.42) * 0.55));
             col = mix(col, uLight, (1.0 - edge(tum, 0.27)) * body * step(p.z, 0.0));
@@ -425,7 +432,7 @@ export function makeFighter(fur, accent, mood = 'happy') {
     fang.rotateX(Math.PI);
   }
   const mount = new THREE.Group();
-  mount.position.set(0.56, -0.2, -0.44);
+  mount.position.set(0.66, -0.22, -0.5);
   mount.scale.setScalar(0.85);
   g.add(mount);
   g.userData = { body, mesh, mount, eyes, torso, grumpy };

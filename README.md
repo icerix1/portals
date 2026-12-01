@@ -69,7 +69,7 @@ The buttons can be moved and resized: Settings → Touch buttons → Edit layout
 
 The game opens on an entry screen: its button starts the audio and switches to fullscreen (browsers only allow both after a tap). A fullscreen toggle also sits in the lobby's top bar.
 
-The fighters are round little creatures with long ears, huge sparkly eyes, a cat smile and a tail. Their bodies are completely smooth, with a soft sheen and rim light that make them read as plush. Their markings (tummy, scarf, blush, inner ears) are painted per pixel by the skin shader, so the edges stay clean at any distance. Yours has floppy bunny ears; the bot is the grumpy cousin with pointed ears, a fang and a pointed tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
+The fighters are perfectly round little balls with stubby arms, small feet, long ears, huge sparkly eyes, a cat smile and a tail. Their bodies are completely smooth, with a soft sheen and rim light that make them read as plush. Their markings (tummy, scarf, blush, inner ears) are painted per pixel by the skin shader, so the edges stay clean at any distance. Yours has floppy bunny ears; the bot is the grumpy cousin with pointed ears, a fang and a pointed tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
 
 Each fighter is one continuous skin, not parts stuck together (and so are the first-person paws): the body, cheeks, ears, paws, feet and tail are soft shapes that melt into each other, and a single mesh is wrapped around the result when the game loads. Walking, floppy ears and the wave are morphs of that skin. Only the eyes, nose and mouth sit on top.
 
