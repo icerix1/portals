@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { initWorld, loadArena, updateWorld, setAtmosphere, setShift, moverOffset, arena, lights, ARENA_COUNT, boxes, rayBoxes, pointInBoxes, ARENA } from './world.js';
 import { PortalPair, PortalRenderer, LINKED, ALL_PORTALS, tracePortals, PW, PH, PLAYER_COLORS, BOT_COLORS } from './portals.js';
-import { Bot, DIFFICULTY, STYLES, makeFighter, animateFighter, holdWeapon, rayFighter, BODY_Y } from './bot.js';
+import { Bot, DIFFICULTY, STYLES, rayFighter, BODY_Y } from './bot.js';
+import { makeFighter, paintFighter, animateFighter, holdWeapon } from './fighter.js';
 import { WEAPONS, MELEE, weaponIndex, buildWeapon, buildFists, newInventory } from './weapons.js';
 import { HX, HY, moveAxis, depenetrate, jetpack } from './physics.js';
 import { initAudio, setVolume, sfx, music } from './audio.js';
@@ -89,11 +90,7 @@ scene.add(avatar);
 const castShadows = (o) => o.traverse((n) => { if (n.isMesh) n.castShadow = true; });
 castShadows(avatar);
 function paintAvatar() {
-  const u = avatar.userData;
-  u.body.color.set(save.suit);
-  u.body.emissive.set(save.glow);
-  u.glow.color.set(save.glow);
-  u.trim.color.set(save.glow);
+  paintFighter(avatar, save.suit, save.glow);
   fists.material.color.set(save.glow);
   fists.arm.color.set(save.suit);
 }
@@ -803,8 +800,8 @@ function updateLobby(dt) {
   // A little hop every few seconds.
   const hop = Math.max(0, Math.sin(game.time * 2.2)) ** 6 * 0.16;
   avatar.position.set(LOBBY.x, LOBBY.y + hop, LOBBY.z);
-  animateFighter(avatar, game.time, game.time * 4, hop > 0.01 ? 0.5 : 0);
-  avatar.userData.arms[0].rotation.z = -0.5 - Math.max(0, Math.sin(game.time * 0.7)) ** 8 * 1.9; // a wave now and then
+  // ...and a wave now and then.
+  animateFighter(avatar, game.time, game.time * 4, hop > 0.01 ? 0.5 : 0, Math.max(0, Math.sin(game.time * 0.7)) ** 6);
   avatar.rotation.y = Math.PI + (locker ? game.time * 0.6 : -0.3 * side + Math.sin(game.time * 0.5) * 0.22);
   lobbyLight.intensity = 26;
 }
@@ -1064,21 +1061,21 @@ if (isTouch) {
       // The gun / fists selector can be tapped directly.
       const inside = (id) => { const r = $(id).getBoundingClientRect(); return t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top - 6 && t.clientY <= r.bottom + 6; };
       if (inside('st-fist')) { if (!game.fists) toggleFists(); continue; }
-      if (inside('st-gun')) { if (game.fists) toggleFists(); continue; }
+      // Tapping Gun with the gun already out moves on to the next weapon.
+      if (inside('st-gun')) { if (game.fists) toggleFists(); else cycleWeapon(1); continue; }
       const btn = t.target.closest ? t.target.closest('[data-act]') : null;
       const act = btn ? btn.dataset.act : null;
-      if (act === 'fire') {
-        game.firing = true; game.triggerHeld = false;
-        touches.set(t.identifier, { type: 'look', fire: true, x: t.clientX, y: t.clientY });
-      } else if (act === 'jump') {
-        keys.Space = true;
-        touches.set(t.identifier, { type: 'jump' });
-      } else if (act === 'p0') placePortal(0);
-      else if (act === 'p1') placePortal(1);
-      else if (act === 'reload') reload();
-      else if (act === 'swap') cycleWeapon(1);
-      else if (act === 'pause') pauseGame();
-      else if (t.clientX < window.innerWidth / 2 && !stick.active) {
+      if (act === 'pause') pauseGame();
+      else if (act) {
+        // Every button doubles as a look pad: keep the finger down and drag
+        // to turn the camera while it does its thing.
+        if (act === 'fire') game.firing = true;
+        else if (act === 'jump') keys.Space = true;
+        else if (act === 'p0') placePortal(0);
+        else if (act === 'p1') placePortal(1);
+        else if (act === 'reload') reload();
+        touches.set(t.identifier, { type: 'look', fire: act === 'fire', jump: act === 'jump', x: t.clientX, y: t.clientY });
+      } else if (t.clientX < window.innerWidth / 2 && !stick.active) {
         stick.active = true;
         touches.set(t.identifier, { type: 'stick', x: t.clientX, y: t.clientY });
         const el = $('stick');
@@ -1118,8 +1115,9 @@ if (isTouch) {
       if (s.type === 'stick') {
         stick.x = stick.y = 0; stick.active = false;
         $('stick').classList.add('hidden');
-      } else if (s.type === 'jump') keys.Space = false;
-      else if (s.fire) game.firing = false;
+      }
+      if (s.jump) keys.Space = false;
+      if (s.fire) game.firing = false;
     }
   };
   layer.addEventListener('touchend', end, opts);
@@ -1592,7 +1590,6 @@ function syncCamera() {
   camera.rotation.set(player.pitch, player.yaw, player.roll);
   avatar.position.set(player.pos.x, player.pos.y + (BODY_Y - HY), player.pos.z);
   avatar.rotation.y = player.yaw;
-  avatar.userData.arms[0].rotation.z = -0.5;
   animateFighter(avatar, game.time, player.stride * 2.9, player.onGround ? Math.min(1, Math.hypot(player.vel.x, player.vel.z) / 5) : 0);
 }
 

@@ -475,7 +475,6 @@ body.touch #replay .tag-box { left: max(14px, env(safe-area-inset-left)); font-s
 #b-p0 { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: 84px; border-color: var(--p0); }
 #b-p1 { right: calc(max(18px, env(safe-area-inset-right)) + 70px); bottom: 146px; border-color: var(--p1); }
 #b-reload { right: max(18px, env(safe-area-inset-right)); bottom: 158px; width: 46px; height: 46px; font-size: 10px; }
-#b-swap { right: max(18px, env(safe-area-inset-right)); bottom: 212px; width: 46px; height: 46px; font-size: 10px; }
 #b-pause { right: max(8px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); width: 40px; height: 40px; }
 
 @media (prefers-reduced-motion: reduce) {

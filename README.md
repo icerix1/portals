@@ -44,8 +44,10 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | **Fire** | Shoot; hold to keep firing, drag it to aim |
 | **P1** / **P2** | Open the violet / green portal; tap again to close it |
 | **Jump** | Jump; keep it held for the jetpack |
-| Gun / Fists selector | Tap either side to switch |
-| **Load**, **Swap** | Reload, switch weapon |
+| Gun / Fists selector | Tap **Fists** to put the gun away, **Gun** to bring it back |
+| **Load** | Reload |
+| Tap **Gun** in the selector | Next weapon (when the gun is already out) |
+| Any button, held | Drag it to turn the camera while it does its thing |
 | **II** | Pause |
 
 ## Lobby
@@ -54,10 +56,12 @@ The game opens on an entry screen: its button starts the audio and switches to f
 
 The fighters are round little creatures with long ears, huge sparkly eyes, a cat smile, a scarf and a puff of a tail. Yours has floppy bunny ears and a glowing sprout on its head; the bot is the grumpy cousin with pointed ears, a fang and a spiky tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
 
+Each fighter is one continuous skin, not parts stuck together: the body, cheeks, ears, paws, feet, tail, scarf and backpack are soft shapes that melt into each other, and a single mesh is wrapped around the result when the game loads. Walking, floppy ears and the wave are morphs of that skin. Only the eyes, nose and mouth sit on top.
+
 The menu shows your character standing in the arena, with four tabs:
 
 - **Play**: game mode and match rules (bot difficulty, bot style, rounds to win, random events).
-- **Locker**: callsign, fur colour and accent colour (scarf, feet and sprout), applied to the character live.
+- **Locker**: callsign, fur colour and accent colour, applied live to the whole character: the fur pick also tints the tummy, paws, tail and ears; the accent pick colours the scarf, feet, backpack and sprout.
 - **Settings**: look sensitivity, field of view, invert look, music and effects volume.
 - **Manual**: controls, where each weapon is, and the things worth knowing.
 
@@ -167,7 +171,8 @@ Everything is synthesized in the browser with WebAudio, with no audio files: wea
 - `src/main.js` — player, weapons, pads, events, rounds, replay, lobby, input and main loop
 - `src/weapons.js` — weapon stats and models
 - `src/portals.js` — portal placement, rendering and transforms
-- `src/bot.js` — the opponent (navigation, goals, weapons, styles) and the fighter model
+- `src/bot.js` — the opponent (navigation, goals, weapons, styles)
+- `src/fighter.js` — the character: skin generation, painting and animation
 - `src/physics.js` — body collision and jetpack shared by player and bot
 - `src/world.js` — arenas, moving pieces, pads and collision
 - `src/audio.js` — synthesized effects and music
