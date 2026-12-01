@@ -582,3 +582,4 @@ body.editing .tbtn { touch-action: none; cursor: grab; outline: 1px dashed var(-
 body.editing .tbtn.off, body.editing .xbtn { opacity: 1; }
 .tbtn.drag { background: rgba(242, 194, 48, 0.3); border-color: var(--acc); cursor: grabbing; }
 #arsenal .w span { white-space: nowrap; }
+.logo span { white-space: nowrap; }

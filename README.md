@@ -1,4 +1,4 @@
-# Breach — portal shooter
+# Puffgate — portal shooter
 
 A 3D first-person shooter for the browser, built with [Three.js](https://threejs.org/).
 The current game mode is Portal Duel: a 1 v 1 against a bot that shoots back and opens its

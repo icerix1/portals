@@ -1,6 +1,6 @@
 {
-  "name": "Breach — portal shooter",
-  "short_name": "Breach",
+  "name": "Puffgate — portal shooter",
+  "short_name": "Puffgate",
   "description": "A portal arena shooter: duel a bot that shoots back and opens its own portals.",
   "start_url": "./",
   "scope": "./",

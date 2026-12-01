@@ -23,6 +23,7 @@ const save = {
   layout: {}, btnScale: 1, // touch buttons moved by the player: id -> [x, y] as fractions of the screen
 };
 const newCareer = () => ({ matches: 0, rounds: 0, roundsWon: 0, shots: 0, hits: 0, dealt: 0, taken: 0, portals: 0, trips: 0, portalKills: 0, time: 0, streak: 0, bestStreak: 0, kills: {} });
+// The save keeps its original key so existing progress carries over the rename.
 try { Object.assign(save, JSON.parse(localStorage.getItem('breach-save')) || {}); } catch { /* storage unavailable */ }
 save.career = Object.assign(newCareer(), save.career || {});
 function persist() {
