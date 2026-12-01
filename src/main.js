@@ -939,12 +939,10 @@ function updateLobby(dt) {
   lobbyCam.pos.lerp(_lp, k); lobbyCam.look.lerp(_ll, k);
   camera.position.copy(lobbyCam.pos);
   camera.lookAt(lobbyCam.look);
-  // A little hop every few seconds.
-  const hop = Math.max(0, Math.sin(game.time * 2.2)) ** 6 * 0.16;
-  avatar.position.set(LOBBY.x, LOBBY.y + hop, LOBBY.z);
-  // ...and a wave now and then.
-  animateFighter(avatar, game.time, game.time * 4, hop > 0.01 ? 0.5 : 0, Math.max(0, Math.sin(game.time * 0.7)) ** 6);
-  avatar.rotation.y = Math.PI + (locker ? game.time * 0.6 : -0.3 * side + Math.sin(game.time * 0.5) * 0.22);
+  // The character stands still in the lobby: it only blinks, and turns in the locker.
+  avatar.position.copy(LOBBY);
+  animateFighter(avatar, game.time, 0, 0, 0, true);
+  avatar.rotation.y = Math.PI + (locker ? game.time * 0.6 : -0.3 * side);
   lobbyLight.intensity = 26;
 }
 

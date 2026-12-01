@@ -436,15 +436,16 @@ export function makeFighter(fur, accent, mood = 'happy') {
 
 // Idle breathing and blinking, floppy ears, and a walk cycle.
 // `stride` advances with distance walked; `moving` is 0..1; `wave` 0..1 lifts a paw.
-export function animateFighter(f, time, stride = 0, moving = 0, wave = 0) {
+// `still` turns off breathing and ear twitches, leaving only the blink.
+export function animateFighter(f, time, stride = 0, moving = 0, wave = 0, still = false) {
   const u = f.userData, inf = u.mesh.morphTargetInfluences;
   const s = Math.sin(stride) * moving;
   inf[0] = Math.max(0, s);
   inf[1] = Math.max(0, -s);
   // Ears trail behind when running and twitch now and then when still.
-  inf[2] = Math.min(1, 0.75 * moving + Math.max(0, Math.sin(time * 1.3)) ** 12 * 0.45);
+  inf[2] = still ? 0 : Math.min(1, 0.75 * moving + Math.max(0, Math.sin(time * 1.3)) ** 12 * 0.45);
   inf[3] = wave;
-  const breathe = Math.sin(time * 3) * 0.02 + Math.abs(Math.sin(stride)) * 0.05 * moving;
+  const breathe = (still ? 0 : Math.sin(time * 3) * 0.02) + Math.abs(Math.sin(stride)) * 0.05 * moving;
   u.torso.scale.set(1 - breathe * 0.6, 1 + breathe, 1 - breathe * 0.6);
   u.torso.position.y = Math.abs(Math.sin(stride)) * 0.06 * moving;
   u.torso.rotation.z = Math.sin(stride) * 0.05 * moving;
