@@ -113,7 +113,7 @@ It has a difficulty (how well it shoots) and a style (how it likes to fight):
 ## Movement
 
 - **Jetpack**: keep jump held once you are in the air. The fuel runs out in about a second and comes back by itself after a short pause.
-- **Fists**: the melee option you always have. A selector in the HUD shows whether the gun or the fists are up; with the fists up you see your two mittens held in a guard, the fire button throws punches (alternating hands), and you run a little faster. Picking any weapon brings the gun back.
+- **Fists**: the melee option you always have. A selector in the HUD shows whether the gun or the fists are up; with the fists up you see your own two round little paws on stubby arms, the fire button throws punches (alternating hands, each one stretching forward), and you run a little faster. Picking any weapon brings the gun back.
 
 ## The arena moves
 

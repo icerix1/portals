@@ -1577,10 +1577,12 @@ function poseGun(dt) {
   const jab = bump(1 - player.punchT / 0.24);
   for (const [hand, n] of [[fists.right, 0], [fists.left, 1]]) {
     const side = hand.userData.side, j = player.punchHand === n ? jab : 0;
-    // Guard pose: hands up and turned inwards. The punching one drives forward and to the middle.
-    // The forearms come up from below the screen, so the hands tilt back.
-    hand.position.set(-0.17 + side * 0.2 - side * j * 0.13, 0.02 + j * 0.05, -0.16 - j * 0.42);
-    hand.rotation.set(0.75 - j * 0.6, side * -0.22 + side * j * 0.2, side * -0.25);
+    // The little arms come up from the bottom corners of the screen and sway a
+    // bit; the punching one shoots forward to the middle, stretching as it goes.
+    const idle = Math.sin(game.time * 2.4 + n * 1.7) * 0.006;
+    hand.position.set(-0.17 + side * 0.23 - side * j * 0.17, -0.07 + idle + j * 0.13, -0.22 - j * 0.4);
+    hand.rotation.set(0.5 - j * 0.42, side * -0.2 + side * j * 0.22, side * -0.15);
+    hand.scale.set(0.8 * (1 - j * 0.12), 0.8 * (1 - j * 0.12), 0.8 * (1 + j * 0.35));
   }
   const swap = smooth(game.swapT / 0.3);
   const speed = Math.hypot(player.vel.x, player.vel.z);

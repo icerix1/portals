@@ -59,15 +59,12 @@ function fighterShapes(grumpy, pose) {
   return S.P;
 }
 
-// A first-person paw: mitten, knuckles, thumb, a cuff and some forearm.
-// `side` is +1 for the right hand. -Z is where the knuckles point.
-function pawShapes(side) {
+// A first-person paw: the same round, pale little hand the fighter has, on
+// the end of a stubby furry arm. -Z is where the hand points.
+function pawShapes() {
   const S = shapeList();
-  S.ball([0, 0, -0.03], 0.062, LIGHT, 0.03, [1.1, 0.92, 1.25]);
-  for (let k = -1; k <= 1; k++) S.ball([k * 0.033, 0.036 - Math.abs(k) * 0.006, -0.082], 0.027, LIGHT, 0.022);
-  S.cone([-side * 0.05, -0.008, -0.02], [-side * 0.078, 0.002, -0.07], 0.03, 0.026, LIGHT, 0.03); // thumb, on the inside
-  S.ball([0, 0, 0.062], 0.07, ACCENT, 0.012, [1, 1, 0.42]); // cuff
-  S.cone([0, 0, 0.08], [0, -0.015, 0.34], 0.046, 0.052, FUR, 0.02);
+  S.cone([0, 0, 0.04], [0, -0.02, 0.4], 0.05, 0.056, FUR, 0.03);
+  S.ball([0, 0, -0.01], 0.074, LIGHT, 0.035, [1.05, 0.95, 1]);
   return S.P;
 }
 
@@ -473,7 +470,7 @@ export function makePaws(fur, accent) {
   const dirs = new THREE.SphereGeometry(1, W, H).attributes.position.array;
   for (let i = 0; i < dirs.length; i += 3) { const y = dirs[i + 1], z = dirs[i + 2]; dirs[i + 1] = -z; dirs[i + 2] = y; }
   const make = (side) => {
-    const P = pawShapes(side);
+    const P = pawShapes();
     const base = wrap(P, c0, W, H, dirs);
     const geo = skinGeometry(W, H, base, P, false);
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.1), 0.4);
