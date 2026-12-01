@@ -604,6 +604,9 @@ function updateHud() {
   $('reload-ui').classList.toggle('hidden', !rl.on);
   if (rl.on) wid('reload-fill', `${reloadProgress() * 100}%`);
   wid('jet-fill', `${player.jet.fuel * 100}%`);
+  const spd = Math.round(player.vel.length());
+  $('speed').classList.toggle('hidden', spd < 13);
+  if (spd >= 13) txt('speed-num', `${spd} m/s`);
   $('jet').classList.toggle('low', player.jet.fuel < 0.2);
   const fx = player.fx;
   const buffs = [fx.guard > 0 ? `Barrier · ${Math.ceil(fx.guard)}s` : '', fx.shield > 0 ? `Shield ${Math.ceil(fx.shield)}` : '', fx.quad > 0 ? `Damage ×2 · ${Math.ceil(fx.quad)}s` : '', fx.haste > 0 ? `Haste · ${Math.ceil(fx.haste)}s` : '', env.cloak > 0 ? `Cloaked · ${Math.ceil(env.cloak)}s` : ''].filter(Boolean).join('   ');
@@ -2168,8 +2171,12 @@ function teleportPlayer(P) {
   player.yaw = _e.y; player.pitch = clampN(_e.x, -1.5, 1.5); player.roll = _e.z;
   player.inPortal = D;
   keepInFrame(D, D.local(player.pos, _l), true);
-  // Leaving a floor portal: enough upward speed to clear the opening.
+  // Speed is carried through exactly, turned to face out of the exit portal.
+  // Leaving a floor portal: at least enough upward speed to clear the opening.
   if (D.horizontal && D.normal.y > 0 && v.y < 9) v.y = 9;
+  // Leaving a wall portal slowly: a small push so you never hang in the frame.
+  if (!D.horizontal) { const out = v.dot(D.normal); if (out < 4) v.addScaledVector(D.normal, 4 - out); }
+  if (v.length() > 16) { sfx.dash(); buzz(18); }
   player.onGround = false;
   stats.trips++;
   sfx.teleport();
@@ -2195,13 +2202,27 @@ function updatePlayer(dt) {
   if (game.phase === 'fight' && player.regenWait <= 0 && player.hp > 0 && player.hp < 100 && !env.noRegen) player.hp = Math.min(100, player.hp + 9 * dt);
   if (player.onGround) {
     player.dashT -= dt;
-    const k = player.dashT > 0 ? 0 : 1 - Math.exp(-(env.ice ? 1.3 : 12) * dt);
-    v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
+    const hs = Math.hypot(v.x, v.z);
+    if (hs > speed * 1.15 && player.dashT <= 0 && !env.ice) {
+      // Landing faster than you can run: you slide, losing the extra speed
+      // little by little instead of stopping dead, and can still steer a bit.
+      // Jump again right away and almost nothing is lost.
+      const drag = Math.exp(-1.5 * dt), steer = 9 * dt;
+      v.x = v.x * drag + wx * steer; v.z = v.z * drag + wz * steer;
+      const hs2 = Math.hypot(v.x, v.z), cap = Math.max(speed, hs * drag);
+      if (hs2 > cap) { v.x *= cap / hs2; v.z *= cap / hs2; }
+    } else {
+      const k = player.dashT > 0 ? 0 : 1 - Math.exp(-(env.ice ? 1.3 : 12) * dt);
+      v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
+    }
     if (keys.Space && !frozen) { v.y = 8.2; player.onGround = false; sfx.jump(); }
   } else if (wl > 0) {
-    // Momentum is kept in the air (useful when leaving a portal).
-    const k = 1 - Math.exp(-2.2 * dt);
-    v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
+    // In the air you can only add speed in the direction you push, up to
+    // running speed in that direction. It never takes away the momentum you
+    // already have, so a fling out of a portal carries you all the way.
+    const along = v.x * wx + v.z * wz;
+    const add = Math.min(15 * dt, speed - along);
+    if (add > 0) { v.x += wx * add; v.z += wz * add; }
   }
   // Jetpack: keep the jump button held once in the air. Fuel comes back by itself.
   if (jetpack(player.jet, keys.Space && !frozen && player.airT > 0.16, dt)) {
@@ -2210,8 +2231,8 @@ function updatePlayer(dt) {
     if (player.jetSnd <= 0) { player.jetSnd = 0.08; sfx.jet(); }
     burst(_t1.set(player.pos.x, player.pos.y - 0.7, player.pos.z), 0xffc23b, 1, 2);
   }
-  v.y = Math.max(-40, v.y - env.gravity * dt);
-  if (player.pos.y > 8 && v.y > 0) v.y = 0; // nobody flies over the outer walls
+  v.y = Math.max(-58, v.y - env.gravity * dt);
+  if (player.pos.y > 34 && v.y > 0) v.y = 0; // the sky has a lid
 
   // Is the player inside the opening of a linked portal?
   if (player.inPortal && (!player.inPortal.active || !player.inPortal.pair.linked)) ejectPlayer();
@@ -2222,7 +2243,10 @@ function updatePlayer(dt) {
       const longOk = P.horizontal
         ? Math.abs(l.y) <= PH / 2 - ey + 0.05
         : l.y - HY >= -PH / 2 - 0.4 && l.y + HY <= PH / 2 + 0.15;
-      if (l.z < hn + 0.15 && l.z > -0.2 && Math.abs(l.x) <= PW / 2 - HX + 0.05 && longOk) {
+      // Look one step ahead: at fling speeds a body can cross the whole entry
+      // zone in a single frame and would hit the surface instead of going in.
+      const ahead = Math.max(0, -v.dot(P.normal)) * dt;
+      if (l.z < hn + 0.15 + ahead && l.z > -0.2 && Math.abs(l.x) <= PW / 2 - HX + 0.05 && longOk) {
         player.inPortal = P;
         break;
       }
@@ -2234,6 +2258,13 @@ function updatePlayer(dt) {
   moveAxis(player, 'x', v.x * dt, exempt);
   moveAxis(player, 'z', v.z * dt, exempt);
   moveAxis(player, 'y', v.y * dt, exempt);
+  // A fling can carry you above the outer walls; you still cannot leave the arena.
+  // (Below the top of the walls the walls themselves do this, portals included.)
+  if (player.pos.y - HY > 15.5 && !player.inPortal) {
+    const lim = ARENA - HX;
+    if (Math.abs(player.pos.x) > lim) { player.pos.x = Math.sign(player.pos.x) * lim; v.x = 0; }
+    if (Math.abs(player.pos.z) > lim) { player.pos.z = Math.sign(player.pos.z) * lim; v.z = 0; }
+  }
 
   if (player.inPortal) {
     const P = player.inPortal;
@@ -2266,6 +2297,10 @@ function syncCamera() {
   game.shake = Math.max(0, game.shake - game.shake * 6 * 0.016 - 0.004);
   const sh = game.shake * 0.045, jit = () => (Math.random() - 0.5) * 2 * sh;
   camera.rotation.set(player.pitch + jit(), player.yaw + jit(), player.roll + jit() * 0.6);
+  // The view widens with speed, so a fling feels as fast as it is.
+  const spd = player.vel.length();
+  const fov = save.fov + clampN((spd - 13) * 0.6, 0, 18);
+  if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * 0.12; camera.updateProjectionMatrix(); }
   avatar.position.set(player.pos.x, player.pos.y + (BODY_Y - HY), player.pos.z);
   avatar.rotation.y = player.yaw;
   animateFighter(avatar, game.time, player.stride * 2.9, player.onGround ? Math.min(1, Math.hypot(player.vel.x, player.vel.z) / 5) : 0);

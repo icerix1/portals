@@ -198,6 +198,17 @@ Every so often an event is announced and then lasts a few seconds. It affects bo
 
 - Portals go on walls, floors and ceilings with enough room. On walls near the ground they snap to it so you can walk in.
 - Your portals are violet and green, the bot's are red and yellow. Both pairs work for everyone.
+
+### Momentum
+
+Speed goes through a portal exactly as it came in, turned to face out of the exit. That makes flings possible:
+
+- Fall into a portal on the floor and you come out of the other one just as fast. Put the exit on a wall and the fall becomes a flight across the arena.
+- A floor portal under a ceiling portal is an endless fall that keeps building speed (up to 58 m/s); move one of the two to a wall to launch.
+- In the air, steering only adds speed in the direction you push; it never takes momentum away. Pushing against your flight brakes it gently.
+- Landing faster than you can run makes you slide and lose the extra speed gradually; jump again straight away and you keep nearly all of it.
+- Each arena has two **dive towers** in opposite corners, three jetpack-high steps up to 10 m, and outer walls 16 m tall, so portals can go high up.
+- A speed readout appears and the view widens once you go fast.
 - Each portal shows the other side in real time.
 - You keep your velocity and your view carries through, so falling into a floor portal can launch you out of a wall.
 - The bot only walks through wall portals, but stepping on a linked floor portal drops it out of the other end.

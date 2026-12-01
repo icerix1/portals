@@ -229,7 +229,7 @@ function addMover(x0, y0, z0, x1, y1, z1, dx, dy, dz) {
 }
 
 function shell() {
-  const A = ARENA, T = 2, H = 9;
+  const A = ARENA, T = 2, H = 16; // tall outer walls: room for portals high up
   addBox(-A - T, -1, -A - T, A + T, 0, A + T, 'floor', { floor: true });
   addBox(-A - T, 0, -A - T, A + T, H, -A, 'wall');
   addBox(-A - T, 0, A, A + T, H, A + T, 'wall');
@@ -242,6 +242,14 @@ function shell() {
 // Every pad refills a while after it is taken.
 const B = (x0, y0, z0, x1, y1, z1, kind, extra) => addBox(x0 * K, y0, z0 * K, x1 * K, y1, z1 * K, kind, extra);
 const M = (x0, y0, z0, x1, y1, z1, dx, dy, dz) => addMover(x0 * K, y0, z0 * K, x1 * K, y1, z1 * K, dx * K, dy, dz * K);
+// A dive tower in the (-x, +z) corner for s = -1, or the (+x, -z) corner for
+// s = 1: three steps, each one jetpack-jump high, ending 10 m up.
+function tower(s, from = 20) {
+  const box = (x0, z0, x1, z1, h) => B(Math.min(s * x0, s * x1), 0, Math.min(-s * z0, -s * z1), Math.max(s * x0, s * x1), h, Math.max(-s * z0, -s * z1), 'deck');
+  box(28, from, 28 - (28 - from) * 0.9, 28, 3.4);
+  box(28, from + (28 - from) * 0.36, 28 - (28 - from) * 0.55, 28, 6.8);
+  box(28, from + (28 - from) * 0.66, 28 - (28 - from) * 0.3, 28, 10.2);
+}
 const ARENAS = [
   {
     name: 'Grid',
@@ -264,6 +272,9 @@ const ARENAS = [
       // High platforms in two corners.
       B(20, 0, 20, 28, 3.2, 28, 'deck');
       B(-28, 0, -28, -20, 3.2, -20, 'deck');
+      // Dive towers in the other two corners: three big steps up to 10 m. Jump
+      // off into a floor portal and the fall comes out of the other one as speed.
+      for (const s of [-1, 1]) tower(s);
       arena.spawn = { player: [0, 22], bot: [0, -22] };
       arena.pads = [
         // five weapons, each at its own spot
@@ -303,6 +314,7 @@ const ARENAS = [
       B(4.5, 5.4, -1.5, 15, 6, 1.5, 'deck');
       for (const [x, z] of [[-10, 16], [10, -16], [10, 16], [-10, -16]]) B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
       for (const [x, z] of [[0, 14], [0, -14]]) M(x - 1.6, -2, z - 1.2, x + 1.6, 1.2, z + 1.2, 0, 2, 0);
+      for (const s of [-1, 1]) tower(s, 22);
       arena.spawn = { player: [0, 24], bot: [0, -24] };
       arena.pads = [
         { kind: 'rifle', p: [-23, 0, 6] },
