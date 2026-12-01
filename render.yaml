@@ -1,0 +1,10 @@
+# Render blueprint: the room server for online duels.
+services:
+  - type: web
+    name: puffgate-server
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /

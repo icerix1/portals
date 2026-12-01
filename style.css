@@ -606,3 +606,17 @@ body.touch #grab { display: none; }
   white-space: nowrap; font-size: 13px; color: var(--bg); background: var(--acc); border-color: var(--acc);
 }
 #stance .st.on i kbd { color: var(--bg); border-color: rgba(10, 13, 18, 0.5); background: transparent; }
+
+/* ---------- Online duel card ---------- */
+.mode.online { align-items: flex-start; cursor: default; }
+.mode.online .row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.mode.online input {
+  min-width: 0; height: 32px; padding: 0 10px; font: 600 14px var(--body, inherit); letter-spacing: 0.06em; color: var(--ink);
+  background: rgba(13, 16, 22, 0.8); border: 1px solid var(--faint);
+}
+.mode.online input:focus { outline: none; border-color: var(--acc); }
+#on-code { width: 84px; text-align: center; text-transform: uppercase; letter-spacing: 0.3em; font-weight: 700; }
+#on-server { flex: 1; font-size: 12px; letter-spacing: 0; }
+.mode.online .opt { height: 32px; padding: 0 12px; }
+#on-status { min-height: 1.2em; color: var(--acc); }
+#on-status.bad { color: var(--bot); }

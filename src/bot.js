@@ -645,4 +645,33 @@ export class Bot {
       m.userData.body.emissiveIntensity = this.flash > 0 ? 1.4 : 0.06;
     }
   }
+
+  // Online duels: this fighter is the other player. Nothing is decided here;
+  // it just follows what their game reports, smoothed between updates.
+  puppet(dt, st) {
+    const m = this.mesh, k = 1 - Math.exp(-16 * dt);
+    const px = this.pos.x, py = this.pos.y, pz = this.pos.z;
+    if (this.pos.distanceTo(st.pos) > 7) this.pos.copy(st.pos); // a portal trip or a respawn
+    else this.pos.lerp(st.pos, k);
+    const dy = st.yaw - this.yaw;
+    this.yaw += Math.atan2(Math.sin(dy), Math.cos(dy)) * k;
+    const inv = 1 / Math.max(dt, 1e-3);
+    this.vel.set((this.pos.x - px) * inv, (this.pos.y - py) * inv, (this.pos.z - pz) * inv);
+    this.onGround = st.ground;
+    if (st.weapon >= 0 && st.weapon < WEAPONS.length && st.weapon !== this.inv.weapon) this._hold(st.weapon);
+    const hs = Math.min(14, Math.hypot(this.vel.x, this.vel.z));
+    if (this.onGround && this.alive) {
+      this.stepD += hs * dt;
+      if (this.stepD > 2.1) { this.stepD = 0; sfxAt('botStep', this.pos); }
+    }
+    this.walk += hs * dt * 2.2;
+    m.visible = this.alive && !st.cloak;
+    m.position.copy(this.pos);
+    m.rotation.y = this.yaw;
+    animateFighter(m, performance.now() / 1000, this.walk * 1.6, this.onGround ? Math.min(1, hs / 4) : 0);
+    if (this.flash > 0) {
+      this.flash -= dt;
+      m.userData.body.emissiveIntensity = this.flash > 0 ? 1.4 : 0.06;
+    }
+  }
 }

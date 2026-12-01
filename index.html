@@ -55,7 +55,7 @@
       </div>
       <b class="num bot" id="s-bot">0</b>
       <div class="team bot">
-        <span class="name">Bot <em id="diff-tag">normal</em></span>
+        <span class="name"><span id="n-bot">Bot</span> <em id="diff-tag">normal</em></span>
         <div class="pips" id="pips-bot"></div>
       </div>
       <div id="bot-bar"><span>Target</span><div class="track"><i id="bot-fill"></i></div></div>
@@ -167,11 +167,18 @@
             </span>
             <span class="flag">Selected</span>
           </button>
-          <div class="mode locked">
-            <span class="glyph lock"></span>
+          <div class="mode online">
+            <span class="glyph"><i></i><i></i></span>
             <span class="txt">
-              <b>More modes</b>
-              <em>In development.</em>
+              <b>Online Duel</b>
+              <em>1 v 1 against another player. One creates a room and shares its code; the other joins with it.</em>
+              <span class="row">
+                <button class="opt" id="on-create">Create room</button>
+                <input id="on-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
+                <button class="opt" id="on-join">Join</button>
+              </span>
+              <span class="row"><input id="on-server" placeholder="Server · wss://…onrender.com" autocomplete="off" spellcheck="false" aria-label="Server address"></span>
+              <em id="on-status"></em>
             </span>
           </div>
         </div>
