@@ -207,7 +207,7 @@ Speed goes through a portal exactly as it came in, turned to face out of the exi
 - A floor portal under a ceiling portal is an endless fall that keeps building speed (up to 58 m/s); move one of the two to a wall to launch.
 - In the air, steering only adds speed in the direction you push; it never takes momentum away. Pushing against your flight brakes it gently.
 - Landing faster than you can run makes you slide and lose the extra speed gradually; jump again straight away and you keep nearly all of it.
-- Each arena has two **dive towers** in opposite corners, three jetpack-high steps up to 10 m, and outer walls 16 m tall, so portals can go high up.
+- Each arena has two big **dive towers** against the middle of the side walls, in their own bright colour: three jetpack-high steps up to 10 m, with a long diving board at 6.8 m reaching towards the centre. In Stacks the boards lead onto the bridges, making a high road to the middle; Grid has two smaller towers in its free corners as well. The outer walls are 16 m tall, so portals can go high up.
 - A speed readout appears and the view widens once you go fast.
 - Each portal shows the other side in real time.
 - You keep your velocity and your view carries through, so falling into a floor portal can launch you out of a wall.

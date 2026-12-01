@@ -37,6 +37,7 @@ const THEMES = [
       block: { base: '#2a2446', hi: '#3b3263', line: '#b48cff' },
       cover: { base: '#4a3424', hi: '#664832', line: '#ffb347' },
       deck: { base: '#1c3339', hi: '#284a52', line: '#6dffb0' },
+      tower: { base: '#3d1a3a', hi: '#5a2756', line: '#ff5ad1' },
       shift: HAZARD,
     },
   },
@@ -49,6 +50,7 @@ const THEMES = [
       block: { base: '#3a2340', hi: '#502f58', line: '#ff5ad1' },
       cover: { base: '#4a3424', hi: '#664832', line: '#ffc66b' },
       deck: { base: '#2c2944', hi: '#3d3962', line: '#8ad0ff' },
+      tower: { base: '#123c3a', hi: '#1c5a56', line: '#3fffd0' },
       shift: HAZARD,
     },
   },
@@ -242,13 +244,25 @@ function shell() {
 // Every pad refills a while after it is taken.
 const B = (x0, y0, z0, x1, y1, z1, kind, extra) => addBox(x0 * K, y0, z0 * K, x1 * K, y1, z1 * K, kind, extra);
 const M = (x0, y0, z0, x1, y1, z1, dx, dy, dz) => addMover(x0 * K, y0, z0 * K, x1 * K, y1, z1 * K, dx * K, dy, dz * K);
-// A dive tower in the (-x, +z) corner for s = -1, or the (+x, -z) corner for
-// s = 1: three steps, each one jetpack-jump high, ending 10 m up.
-function tower(s, from = 20) {
-  const box = (x0, z0, x1, z1, h) => B(Math.min(s * x0, s * x1), 0, Math.min(-s * z0, -s * z1), Math.max(s * x0, s * x1), h, Math.max(-s * z0, -s * z1), 'deck');
-  box(28, from, 28 - (28 - from) * 0.9, 28, 3.4);
-  box(28, from + (28 - from) * 0.36, 28 - (28 - from) * 0.55, 28, 6.8);
-  box(28, from + (28 - from) * 0.66, 28 - (28 - from) * 0.3, 28, 10.2);
+// Dive towers. They have their own bright colour so they stand out from the
+// rest of the arena. Each step is one jetpack jump high (3.4 m).
+// tower(sx): a stepped tower against the middle of the east (sx = 1) or west
+// (sx = -1) wall, 10 m tall, with a long diving board at 6.8 m reaching out
+// towards the centre. `board` is how far the board reaches (the x it ends at).
+function tower(sx, board = 14) {
+  const box = (x0, x1, hz, y0, y1) => B(Math.min(sx * x0, sx * x1), y0, -hz, Math.max(sx * x0, sx * x1), y1, hz, 'tower');
+  box(20, 28, 4.5, 0, 3.4);
+  box(23, 28, 3, 0, 6.8);
+  box(25.6, 28, 1.8, 0, 10.2);
+  box(board, 23, 1.2, 6.2, 6.8); // the diving board; its underside takes portals too
+}
+// cornerTower(s): a smaller stepped tower in the (-x, +z) corner for s = -1,
+// or the (+x, -z) corner for s = 1.
+function cornerTower(s) {
+  const box = (x0, z0, h) => B(Math.min(s * x0, s * 28), 0, Math.min(-s * z0, -s * 28), Math.max(s * x0, s * 28), h, Math.max(-s * z0, -s * 28), 'tower');
+  box(20.8, 20, 3.4);
+  box(23.6, 22.9, 6.8);
+  box(25.6, 25.3, 10.2);
 }
 const ARENAS = [
   {
@@ -272,9 +286,8 @@ const ARENAS = [
       // High platforms in two corners.
       B(20, 0, 20, 28, 3.2, 28, 'deck');
       B(-28, 0, -28, -20, 3.2, -20, 'deck');
-      // Dive towers in the other two corners: three big steps up to 10 m. Jump
-      // off into a floor portal and the fall comes out of the other one as speed.
-      for (const s of [-1, 1]) tower(s);
+      // Two dive towers with boards at the sides, two smaller ones in the free corners.
+      for (const s of [-1, 1]) { tower(s); cornerTower(s); }
       arena.spawn = { player: [0, 22], bot: [0, -22] };
       arena.pads = [
         // five weapons, each at its own spot
@@ -314,7 +327,9 @@ const ARENAS = [
       B(4.5, 5.4, -1.5, 15, 6, 1.5, 'deck');
       for (const [x, z] of [[-10, 16], [10, -16], [10, 16], [-10, -16]]) B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
       for (const [x, z] of [[0, 14], [0, -14]]) M(x - 1.6, -2, z - 1.2, x + 1.6, 1.2, z + 1.2, 0, 2, 0);
-      for (const s of [-1, 1]) tower(s, 22);
+      // The boards end one step above the bridges, so there is a high road from
+      // either tower to the middle.
+      for (const s of [-1, 1]) tower(s, 14.5);
       arena.spawn = { player: [0, 24], bot: [0, -24] };
       arena.pads = [
         { kind: 'rifle', p: [-23, 0, 6] },
