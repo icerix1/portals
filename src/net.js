@@ -4,6 +4,7 @@ export const net = {
   ws: null,
   host: false,
   code: '',
+  id: -1, // our seat in the room (the host is 0)
   // handlers: { open(), message(obj), close() }
   open(url, handlers) {
     this.close();

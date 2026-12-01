@@ -477,9 +477,9 @@ function updatePads(dt) {
     if (game.phase !== 'fight') continue;
     // Power-ups are taken by touching them; weapons and abilities need the grab button.
     const mine = p.kind === 'power' && onPad(player, p) && takePad(p, false);
-    if (mine || (!game.online && rivals.some((f) => f.alive && onPad(f, p) && takePad(p, f)))) {
+    if (mine || ((!game.online || net.host) && rivals.some((f) => f.alive && !f.remote && onPad(f, p) && takePad(p, f)))) {
       burst(_po.set(p.x, p.y + 1, p.z), p.color.getHex(), 18, 4);
-      if (mine && game.online) net.send({ t: 'pad', i: pads.indexOf(p), wait: p.wait });
+      if (game.online) net.send({ t: 'pad', i: pads.indexOf(p), wait: p.wait });
     }
   }
 }
@@ -512,7 +512,7 @@ function hurtBot(n, weaponName, via = false, target = bot, credit = true) {
     stats.dealt += n;
     dmgNumber(target.pos, n);
     target.flash = 0.12;
-    net.send({ t: 'hit', n: Math.round(n * 10) / 10, w: weaponName, via: !!via });
+    sendHit(target, n, weaponName, via);
     return false;
   }
   stats.dealt += Math.min(n, Math.max(0, target.hp));
@@ -529,10 +529,17 @@ function hurtBot(n, weaponName, via = false, target = bot, credit = true) {
 const botCtx = (extra) => ({
   scene, player, env, burst,
   pads: () => pads,
-  grenade: (o, d, who) => launchGrenade(o, d, who),
+  grenade: (o, d, who) => {
+    launchGrenade(o, d, who);
+    if (game.online && net.host) net.send({ t: 'nade', o: r2(o), d: r3(d) });
+  },
   shockwave: (pos, from) => shockwave(pos, from),
   trace: (o, d, target) => tracePortals(o, d, 200, (a, b, t) => (target.alive === false ? null : rayFighter(a, b, t, target.pos))),
-  tracer: (a, b, color) => addTracer(a, b, color, 0.14),
+  tracer: (a, b, color) => {
+    addTracer(a, b, color, 0.14);
+    // The host's bots: everyone else gets to see their shots too.
+    if (game.online && net.host && actingBot && botShots.length < 30) botShots.push([actingBot.nid, ...r2(a), ...r2(b)]);
+  },
   canAct: (who) => game.state === 'playing' && game.phase === 'fight' && !game.tutorial && who.target.alive !== false,
   beforePortals() { if (player.inPortal && player.inPortal.pair === botPortals) ejectPlayer(); },
   damage: foeAttack,
@@ -568,11 +575,15 @@ function setRivals(n) {
   foes.forEach((f, k) => { if (k >= n) { f.alive = false; f.mesh.visible = false; } });
   rivals = foes.slice(0, n);
 }
-const ffaGoal = () => save.target * 3;
+const ffaGoal = () => (game.online ? game.netGoal : save.target * 3);
 // One fighter hurts another (never the local player's own shots, see hurtBot).
 function foeAttack(attacker, victim, n, wname) {
   if (victim === player) { hurtPlayer(n, attacker.pos, wname, attacker); return; }
   if (!victim.alive || game.phase !== 'fight') return;
+  if (game.online && victim.remote) { // a host's bot hitting another player
+    net.send({ t: 'hit', to: victim.isBot ? 0 : victim.nid, v: victim.nid, a: attacker.nid, n: Math.round(n * 10) / 10, w: wname });
+    return;
+  }
   if (victim.damage(n)) foeDown(victim, attacker, wname);
 }
 // A free spot on the floor, as far from everyone as possible.
@@ -590,6 +601,7 @@ function spawnPoint() {
 }
 function foeDown(victim, attacker, wname) {
   victim.deadT = 3;
+  if (game.online) { sendDead(victim.nid, attacker === player ? net.id : attacker ? attacker.nid : -1, wname); return; }
   const v = `<b class="bot">${esc(victim.name)}</b>`;
   if (attacker === player) {
     game.you++;
@@ -608,12 +620,12 @@ function playerDown(attacker, wname) {
   game.deadT = 3;
   game.firing = false; rl.on = false;
   const byBot = attacker && attacker !== player && attacker.name;
-  if (byBot) attacker.kills++;
-  feed(`${byBot ? `<b class="bot">${esc(attacker.name)}</b> ` : ''}<i>${esc(wname)}</i> <b class="you">${esc(save.name)}</b>`, 'kill');
+  if (byBot && !game.online) attacker.kills++;
+  if (!game.online) feed(`${byBot ? `<b class="bot">${esc(attacker.name)}</b> ` : ''}<i>${esc(wname)}</i> <b class="you">${esc(save.name)}</b>`, 'kill');
   sfx.death();
   buzz(220);
   announce('Knocked out', byBot ? `by ${attacker.name} · back in 3` : 'Back in 3', 2.4);
-  checkGoal();
+  if (game.online) sendDead(net.id, byBot ? attacker.nid : -1, wname); else checkGoal();
 }
 function checkGoal() {
   game.bot = Math.max(0, ...rivals.map((f) => f.kills));
@@ -637,7 +649,7 @@ function updateFfa(dt) {
   if (game.retargetT <= 0) {
     game.retargetT = 0.5;
     for (const f of rivals) {
-      if (!f.alive) continue;
+      if (!f.alive || f.remote) continue;
       let best = null, bd = 1e9;
       for (const o of [player, ...rivals]) {
         if (o === f || o.alive === false) continue;
@@ -650,7 +662,7 @@ function updateFfa(dt) {
     }
   }
   for (const f of rivals) {
-    if (f.alive) continue;
+    if (f.alive || f.remote) continue; // remote fighters come back on their own
     f.deadT -= dt;
     if (f.deadT <= 0) {
       const p = spawnPoint();
@@ -1056,7 +1068,7 @@ function startRound() {
   clearStrikes();
   resetEvents();
   // Arenas take turns, one per round.
-  loadArena((game.round - 1) % ARENA_COUNT);
+  loadArena(game.online ? game.netArena : game.mode === 'ffa' ? save.career.matches % ARENA_COUNT : (game.round - 1) % ARENA_COUNT);
   buildPads();
   bot.rebuild();
   resetShift();
@@ -1084,14 +1096,20 @@ function startRound() {
     game.retargetT = 0; game.deadT = 0;
   } else { bot.target = player; bot.flowEvery = 0.25; }
   if (game.online) {
-    // The guest starts at the far end, facing the host.
-    if (!net.host) {
-      player.pos.set(arena.spawn.bot[0], HY + 0.01, arena.spawn.bot[1]);
-      player.yaw = Math.PI;
-      bot.reset(arena.spawn.player[0], arena.spawn.player[1]);
-      bot.yaw = 0;
+    // Everyone has a seat on a ring. Each game places its own fighters; the
+    // others are put on their seats until their first report arrives.
+    const seats = game.seats, n = seats.length;
+    const mine = seatSpawn(seats.findIndex((st) => st.id === net.id), n);
+    player.pos.set(mine[0], HY + 0.01, mine[1]);
+    player.yaw = Math.atan2(mine[0], mine[1]);
+    for (const f of rivals) {
+      const p = seatSpawn(seats.findIndex((st) => st.id === f.nid), n);
+      f.pos.set(p[0], HY + 0.01, p[1]);
+      f.yaw = Math.atan2(-p[0], -p[1]);
+      f.net.pos.copy(f.pos); f.net.yaw = f.yaw; f.net.ground = true; f.net.cloak = false; f.net.weapon = 0;
+      f.gone = false;
+      if (f.netPair) f.netPair.clear();
     }
-    netSt.pos.copy(bot.pos); netSt.yaw = bot.yaw; netSt.ground = true; netSt.cloak = false; netSt.weapon = 0;
   }
   Object.assign(game, { ...freshAmmo(), fireCd: 0, firing: false, nextPortal: 0, hurt: 0, hurtFrom: null, ability: null, abilityCd: 0, shake: 0 });
   env.cloak = 0; player.dashT = 0;
@@ -1109,8 +1127,8 @@ function startMatch() {
   initAudio();
   sfx.uiStart();
   // The first match ever is a short guided practice.
-  game.mode = !game.online && save.fighters > 2 ? 'ffa' : 'duel';
-  setRivals(game.mode === 'ffa' ? save.fighters - 1 : 1);
+  game.mode = game.online || save.fighters > 2 ? 'ffa' : 'duel';
+  setRivals(game.online ? game.seats.length - 1 : game.mode === 'ffa' ? save.fighters - 1 : 1);
   game.focus = null;
   game.tutorial = !save.tutorial && !game.online && game.mode === 'duel';
   $('tut').classList.toggle('hidden', !game.tutorial);
@@ -1121,10 +1139,21 @@ function startMatch() {
   const styles = Object.keys(STYLES);
   game.botStyle = save.style === 'random' ? styles[Math.floor(Math.random() * styles.length)] : save.style;
   $('diff-tag').textContent = game.online ? 'online' : game.mode === 'ffa' ? `${save.fighters} fighters` : `${STYLES[game.botStyle].name} · ${save.difficulty}`;
-  txt('n-bot', game.online ? netSt.name : 'Bot');
+  txt('n-bot', 'Bot');
+  // Online, each rival takes a seat: another player, or one of the host's bots.
+  const others = game.online ? game.seats.filter((st) => st.id !== net.id) : [];
+  bot.ctx.pair = game.online ? null : botPortals; // bots keep their portals for offline play
   rivals.forEach((f, k) => {
     f.kills = 0;
-    if (game.online) return;
+    f.remote = false; f.isBot = true; f.nid = -1; f.gone = false;
+    if (game.online) {
+      const st = others[k];
+      f.nid = st.id; f.isBot = st.bot; f.remote = !(st.bot && net.host);
+      f.name = st.name;
+      f.net = f.net || { pos: new THREE.Vector3(), yaw: 0, ground: true, weapon: 0, cloak: false };
+      paintFighter(f.mesh, st.suit, st.glow);
+      return;
+    }
     const look = FOE_LOOKS[k % FOE_LOOKS.length];
     f.name = game.mode === 'ffa' ? look.name : 'Bot';
     paintFighter(f.mesh, look.fur, look.accent);
@@ -1146,7 +1175,6 @@ function endRound(won, viaPortal, weaponName) {
     cr.kills[weaponName] = (cr.kills[weaponName] || 0) + 1;
     if (viaPortal) cr.portalKills++;
   }
-  if (game.online && !won) net.send({ t: 'dead', w: weaponName, via: !!game.lastVia });
   buzz(won ? [40, 40, 90] : 220);
   game.phase = 'roundEnd'; game.phaseT = 1.3;
   game.firing = false;
@@ -1155,7 +1183,7 @@ function endRound(won, viaPortal, weaponName) {
   rec.frames.push(snapshot());
   replay.data = { frames: rec.frames.slice(), fx: rec.fx.slice(), victim: won ? 'bot' : 'player', tEnd: game.time };
   resetEvents();
-  const me = `<b class="you">${esc(save.name)}</b>`, them = `<b class="bot">${esc(game.online ? netSt.name : 'Bot')}</b>`;
+  const me = `<b class="you">${esc(save.name)}</b>`, them = '<b class="bot">Bot</b>';
   feed(`${won ? me : them} <i>${esc(weaponName)}${viaPortal ? ' · portal' : ''}</i> ${won ? them : me}`, 'kill');
   if (won) {
     game.you++;
@@ -1186,7 +1214,7 @@ function endMatch() {
   $('over').classList.toggle('won', won);
   $('over-title').textContent = won ? 'Victory' : 'Defeat';
   $('final').innerHTML = `<span class="you">${game.you}</span><i>:</i><span class="bot">${game.bot}</span>`;
-  $('final-sub').textContent = game.mode === 'ffa' ? `Free-for-all · ${rivals.length + 1} fighters · ${save.difficulty} bots · first to ${ffaGoal()}` : `${game.online ? `Online Duel · ${netSt.name}` : `Portal Duel · ${save.difficulty} bot`} · ${game.round} ${game.round === 1 ? 'round' : 'rounds'}`;
+  $('final-sub').textContent = game.online ? `Online · ${rivals.length + 1} fighters · first to ${ffaGoal()}` : game.mode === 'ffa' ? `Free-for-all · ${rivals.length + 1} fighters · ${save.difficulty} bots · first to ${ffaGoal()}` : `Portal Duel · ${save.difficulty} bot · ${game.round} ${game.round === 1 ? 'round' : 'rounds'}`;
   $('st-acc').textContent = stats.shots ? `${Math.round(100 * stats.hits / stats.shots)}%` : '–';
   $('st-dealt').textContent = Math.round(stats.dealt);
   $('st-taken').textContent = Math.round(stats.taken);
@@ -1198,7 +1226,7 @@ function endMatch() {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function toMenu() {
-  if (game.online) { net.close(); game.online = false; onlineStatus('You left the match'); }
+  if (game.online) { game.state = 'menu'; leaveOnline('You left the match'); }
   game.state = 'menu';
   game.tutorial = false;
   $('tut').classList.add('hidden');
@@ -1402,7 +1430,7 @@ function refreshProfile() {
   $('prof-name').textContent = save.name;
   $('plate-name').textContent = save.name;
   $('prof-rec').textContent = `${save.wins} W · ${save.losses} L`;
-  $('play-sub').textContent = save.mode === 'online' ? 'Creates a room to share'
+  $('play-sub').textContent = save.mode === 'online' ? (!net.connected ? 'Creates a room to share' : net.host ? 'Starts the match for everyone' : 'Waiting for the host')
     : save.fighters > 2 ? `Free-for-all · ${save.fighters} fighters · first to ${save.target * 3}`
       : save.tutorial ? `Portal Duel · ${save.difficulty} · first to ${save.target}` : 'Starts with a short practice';
   renderCareer();
@@ -1586,8 +1614,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 $('start').addEventListener('click', () => {
-  if (save.mode === 'online') { onlineConnect('create'); return; }
-  if (game.online) { net.close(); game.online = false; }
+  if (save.mode === 'online') {
+    // Play creates a room; with a room open, the host's Play starts the match.
+    if (!net.connected) onlineConnect('create');
+    else if (net.host) hostBegin();
+    else onlineStatus(`Room ${net.code} · only the host can start the match`);
+    return;
+  }
+  if (net.connected) leaveOnline('');
   startMatch();
 });
 for (const id of ['mode-bots', 'mode-online']) {
@@ -1598,7 +1632,11 @@ for (const id of ['mode-bots', 'mode-online']) {
 }
 $('retry').addEventListener('click', () => {
   // Online, "play again" restarts for both players if the other one is still there.
-  if (game.online && net.connected) net.send({ t: 'again' }); else game.online = false;
+  if (game.online && net.connected) {
+    if (net.host) hostBegin(); else toast('Waiting for the host to start again', 1.5);
+    return;
+  }
+  game.online = false;
   startMatch();
 });
 $('to-menu').addEventListener('click', toMenu);
@@ -2002,7 +2040,7 @@ function punch() {
   game.shake = Math.max(game.shake, 0.15);
   burst(tg.pos.clone().addScaledVector(to, -0.5), 0xffffff, 16, 5);
   tg.vel.addScaledVector(to, 7);
-  if (game.online) net.send({ t: 'push', v: [to.x * 7, 0, to.z * 7] });
+  if (game.online) sendPush(tg, [to.x * 7, 0, to.z * 7]);
   hitMarker(hurtBot(MELEE.dmg * (player.fx.quad > 0 ? 2 : 1), MELEE.name, false, tg));
 }
 
@@ -2060,7 +2098,7 @@ function shockwave(pos, from) {
   };
   if (from) blast(from.target, () => foeAttack(from, from.target, 18 * from.diff.dmg + 6, 'Shockwave'));
   else for (const f of rivals) blast(f, (to, push) => {
-    if (game.online) net.send({ t: 'push', v: [to.x * push, 6.5, to.z * push] });
+    if (game.online) sendPush(f, [to.x * push, 6.5, to.z * push]);
     hitMarker(hurtBot(25 * (player.fx.quad > 0 ? 2 : 1), 'Shockwave', false, f));
   });
 }
@@ -2141,7 +2179,7 @@ function fire() {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
     let hitAny = false, killed = false, via = false, total = 0, where = null;
-    const seen = []; // what the other player gets to see of this shot
+    const seen = [], netAcc = new Map(); // what the other players see of this shot, and who it hurt
     for (let p = 0; p < w.pellets; p++) {
       const d = dir.clone()
         .addScaledVector(right, (Math.random() - 0.5) * 2 * w.spread)
@@ -2164,7 +2202,7 @@ function fire() {
           stats.dealt += Math.min(dmg, Math.max(0, tg.hp));
           game.focus = tg;
           total += dmg; where = r.point;
-          if (game.online) tg.flash = 0.12;
+          if (game.online) { tg.flash = 0.12; netAcc.set(tg, (netAcc.get(tg) || 0) + dmg); }
           else if (tg.damage(dmg)) { killed = true; if (game.mode === 'ffa') foeDown(tg, player, w.name); }
         }
       } else if (r.point && r.wall && !w.flame) {
@@ -2176,7 +2214,7 @@ function fire() {
     if (killed && game.mode !== 'ffa') endRound(true, via, w.name);
     if (game.online) {
       net.send({ t: 'f', w: i, s: seen });
-      if (total > 0) net.send({ t: 'hit', n: total, w: w.name, via });
+      for (const [f, n] of netAcc) sendHit(f, n, w.name, via);
     }
   }
   if (game.ammo[i] <= 0 && game.reserve[i] > 0 && game.phase === 'fight') reload();
@@ -2629,8 +2667,14 @@ function step(dt) {
     syncCamera();
     if (game.firing && game.phase !== 'countdown' && player.hp > 0) fire();
     poseGun(dt);
-    if (game.online) { bot.puppet(dt, netSt); netTick(dt); }
-    else if (game.mode === 'ffa') { updateFfa(dt); for (const f of rivals) if (f.alive) f.update(dt); }
+    if (game.online) {
+      updateFfa(dt);
+      for (const f of rivals) {
+        if (f.remote) f.puppet(dt, f.net);
+        else if (f.alive) { actingBot = f; f.update(dt); actingBot = null; }
+      }
+      netTick(dt);
+    } else if (game.mode === 'ffa') { updateFfa(dt); for (const f of rivals) if (f.alive) f.update(dt); }
     else bot.update(dt);
     updateGrenades(dt);
     updatePads(dt);
@@ -2687,110 +2731,246 @@ function step(dt) {
 
 // Hooks for automated tests.
 
-// ---------- Online duel ----------
-// Two players, one room. A small server (server/server.js) only pairs them
-// and passes messages along; each browser runs its own player and tells the
-// other where it is and what it did. The opponent takes the bot's place: the
-// same fighter, driven by the network instead of by the AI.
-//  - Movement: each side reports its own position about 20 times a second.
-//  - Damage: the shooter's game decides that a shot hit and says so; the
-//    victim's game applies it (shield, barrier) and announces a death.
-//  - Portals, grenades and pads are replayed from the same inputs on both sides.
+// ---------- Online ----------
+// Up to eight fighters in one room, everyone against everyone. A small server
+// (server/server.js) only gathers the players and passes messages along; the
+// game runs in the browsers:
+//  - Every player runs their own fighter and reports where it is about 20
+//    times a second. The others see it as a puppet.
+//  - Empty seats are filled with bots. The host (who created the room) runs
+//    them and reports them the same way.
+//  - Whoever fires decides that a shot hit and tells the victim's owner (the
+//    victim's own game, or the host for a bot). The owner applies the damage
+//    and announces a knock-out, which is what everyone counts for the score.
+//  - Portals, grenades and pads are replayed from the same inputs everywhere.
 // Random events, arena shifts and the kill replay are left out online.
-// The room server on Render. When the page is opened from localhost it talks
-// to a server running on the same machine instead.
 const SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'ws://localhost:8787' : 'wss://puffgate.onrender.com';
-const netSt = { pos: new THREE.Vector3(), yaw: 0, ground: true, weapon: 0, cloak: false, name: 'Rival', sendT: 0 };
+const room = { ids: [], hellos: {}, sendT: 0 };
+const botShots = []; // tracers of the host's bots, waiting to be sent
+let actingBot = null;
 const r2 = (v) => [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
 const r3 = (v) => [Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4, Math.round(v.z * 1e4) / 1e4];
 // Anything from the network is checked before it is used.
 const vec = (a, max = 500) => (Array.isArray(a) && a.length >= 3 && a.slice(0, 3).every((n) => Number.isFinite(n) && Math.abs(n) <= max)
   ? new THREE.Vector3(a[0], a[1], a[2]) : null);
 const isColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+const cleanName = (n) => String(n || 'Player').replace(/[<>&"]/g, '').slice(0, 12) || 'Player';
+const foeById = (id) => rivals.find((f) => f.nid === id) || null;
+const pairOf = (f) => (f === bot ? botPortals : (f.netPair || (f.netPair = new PortalPair(scene, BOT_COLORS))));
 function onlineStatus(text, bad = false) {
   const el = $('on-status');
   el.textContent = text;
   el.classList.toggle('bad', bad);
 }
+function roomStatus() {
+  const n = room.ids.length, seats = Math.max(save.fighters, n);
+  const who = `${n} ${n === 1 ? 'player' : 'players'}${seats > n ? ` + ${seats - n} ${seats - n === 1 ? 'bot' : 'bots'}` : ''}`;
+  onlineStatus(net.host ? `Room ${net.code} · ${who} · share the code, then press Play` : `Room ${net.code} · ${n} ${n === 1 ? 'player' : 'players'} · waiting for the host to start`);
+  refreshProfile();
+}
 function onlineConnect(action) {
-  const url = SERVER;
   if (action !== 'create' && !/^[A-Z]{4}$/.test(action)) { onlineStatus('Type the four letter room code', true); return; }
-  if (game.online) game.online = false;
+  game.online = false;
   onlineStatus('Connecting… a sleeping server can take up to a minute');
   let opened = false;
-  net.open(url, {
+  net.open(SERVER, {
     open() { opened = true; net.send(action === 'create' ? { t: 'create' } : { t: 'join', code: action }); },
     message: onNet,
-    close() {
-      if (game.online) opponentLeft('Connection lost');
-      else onlineStatus(opened ? 'Disconnected from the server' : 'Could not reach the server', true);
-    },
+    close() { leaveOnline(opened ? 'Connection lost' : 'Could not reach the server', true); },
   });
 }
-function opponentLeft(why) {
-  const inMatch = game.online && (game.state === 'playing' || game.state === 'paused');
+function leaveOnline(why, bad = false) {
+  const inMatch = game.online && (game.state === 'playing' || game.state === 'paused' || game.state === 'over');
   net.close();
+  net.code = ''; net.id = -1; net.host = false;
+  room.ids = [];
   game.online = false;
-  onlineStatus(why, true);
-  if (inMatch) {
+  onlineStatus(why, bad);
+  refreshProfile();
+  if (inMatch && game.state !== 'menu') {
     if (document.pointerLockElement) document.exitPointerLock();
     toMenu();
   }
 }
-function startOnline() {
-  game.online = true;
-  netSt.name = 'Rival';
-  onlineStatus('Connected');
-  startMatch();
-  net.send({ t: 'hello', name: save.name, suit: save.suit, glow: save.glow });
+// The host starts the match: who sits where, and which seats are bots.
+function hostBegin() {
+  if (!net.host || !net.connected) return;
+  const seats = [];
+  for (const id of room.ids) {
+    const h = id === net.id ? { name: save.name, suit: save.suit, glow: save.glow } : (room.hellos[id] || {});
+    seats.push({ id, bot: false, name: cleanName(h.name), suit: isColor(h.suit) ? h.suit : '#3a6bd8', glow: isColor(h.glow) ? h.glow : '#7de3ff' });
+  }
+  let next = 0;
+  while (seats.length < Math.min(8, save.fighters)) {
+    while (seats.some((s) => s.id === 100 + next)) next++;
+    const look = FOE_LOOKS[next % FOE_LOOKS.length];
+    seats.push({ id: 100 + next, bot: true, name: look.name, suit: look.fur, glow: look.accent });
+  }
+  if (seats.length < 2) { const look = FOE_LOOKS[0]; seats.push({ id: 100, bot: true, name: look.name, suit: look.fur, glow: look.accent }); }
+  const msg = { t: 'begin', seats, arena: Math.floor(Math.random() * ARENA_COUNT), goal: save.target * 3 };
+  net.send(msg);
+  beginOnline(msg);
 }
-// Our own state, sent about 20 times a second.
+function beginOnline(m) {
+  if (!Array.isArray(m.seats) || m.seats.length < 2 || m.seats.length > 8) return;
+  const seats = [];
+  for (const s of m.seats) {
+    if (!s || !Number.isInteger(s.id)) return;
+    seats.push({ id: s.id, bot: !!s.bot, name: cleanName(s.name), suit: isColor(s.suit) ? s.suit : '#3a6bd8', glow: isColor(s.glow) ? s.glow : '#7de3ff' });
+  }
+  if (!seats.some((s) => s.id === net.id)) return;
+  game.seats = seats;
+  game.netArena = clampN(Math.floor(Number(m.arena)) || 0, 0, ARENA_COUNT - 1);
+  game.netGoal = clampN(Math.floor(Number(m.goal)) || 15, 3, 60);
+  game.online = true;
+  onlineStatus(`Room ${net.code} · match in progress`);
+  startMatch();
+}
+// Where seat k of n starts: a ring of spots, nudged if something stands there.
+function seatSpawn(k, n) {
+  for (let tries = 0; tries < 12; tries++) {
+    const a = (k + tries / 12) / n * 6.283, r = ARENA * 0.78;
+    const x = Math.sin(a) * r, z = Math.cos(a) * r;
+    if (bot.h[bot.cellOf(x, z)] <= 0.5) return [x, z];
+  }
+  return [0, ARENA * 0.6];
+}
+// A hit of ours on rival f goes to whoever runs f.
+function sendHit(f, n, w, via) {
+  if (!f.remote) { // one of the host's own bots
+    if (f.alive && f.damage(n)) sendDead(f.nid, net.id, w);
+    return;
+  }
+  net.send({ t: 'hit', to: f.isBot ? 0 : f.nid, v: f.nid, n: Math.round(n * 10) / 10, w, via: !!via });
+}
+function sendPush(f, p) {
+  if (!f.remote) return; // local bots were pushed directly
+  net.send({ t: 'push', to: f.isBot ? 0 : f.nid, v: f.nid, p });
+}
+// A knock-out, announced by whoever runs the victim and counted by everyone.
+function sendDead(v, by, w) {
+  net.send({ t: 'dead', v, by, w });
+  applyDead(v, by, w);
+}
+function applyDead(vid, byid, w) {
+  const nameOf = (id) => (id === net.id ? `<b class="you">${esc(save.name)}</b>` : `<b class="bot">${esc((foeById(id) || { name: '?' }).name)}</b>`);
+  const victim = foeById(vid), killer = foeById(byid);
+  if (victim) {
+    if (victim.alive) { burst(victim.pos, 0xff5a4a, 60); sfxAt('kill', victim.pos); }
+    victim.alive = false; victim.hp = 0; victim.mesh.visible = false; victim.deadT = 3;
+  }
+  if (byid === net.id && vid !== net.id) {
+    game.you++;
+    const cr = save.career;
+    cr.kills[w] = (cr.kills[w] || 0) + 1;
+    sfx.roundWon(); buzz([40, 40, 90]); hitMarker(true);
+  } else if (killer && vid !== byid) killer.kills++;
+  feed(`${byid >= 0 && byid !== vid ? `${nameOf(byid)} ` : ''}<i>${esc(w)}</i> ${nameOf(vid)}`, byid === net.id || vid === net.id ? 'kill' : '');
+  checkGoal();
+}
+// Our own state, and the host's bots, about 20 times a second.
 function netTick(dt) {
-  netSt.sendT -= dt;
-  if (netSt.sendT > 0) return;
-  netSt.sendT = 0.05;
+  room.sendT -= dt;
+  if (room.sendT > 0) return;
+  room.sendT = 0.05;
   net.send({
     t: 's', p: r2(player.pos), yw: Math.round(player.yaw * 1000) / 1000, g: player.onGround ? 1 : 0,
     w: game.fists ? -1 : game.weapon, hp: Math.max(0, Math.round(player.hp)), cl: env.cloak > 0 ? 1 : 0,
   });
+  if (!net.host) return;
+  const b = [];
+  for (const f of rivals) {
+    if (f.remote) continue;
+    b.push([f.nid, ...r2(f.pos), Math.round(f.yaw * 100) / 100, f.onGround ? 1 : 0, f.inv.weapon, f.alive ? Math.max(1, Math.round(f.hp)) : 0]);
+  }
+  if (b.length) net.send({ t: 'bs', b });
+  if (botShots.length) { net.send({ t: 'bf', s: botShots.splice(0, 30) }); botShots.length = 0; }
+}
+function puppetState(f, p, yaw, ground, weapon, hp, cloak) {
+  f.net.pos.copy(p);
+  if (Number.isFinite(yaw)) f.net.yaw = yaw;
+  f.net.ground = !!ground; f.net.cloak = !!cloak;
+  f.net.weapon = Number.isInteger(weapon) ? weapon : 0;
+  if (Number.isFinite(hp)) {
+    const up = hp > 0;
+    if (up && !f.alive) { f.pos.copy(p); burst(p, 0xffffff, 24, 4); } // back on its feet
+    f.alive = up; f.hp = clampN(hp, 0, 100);
+  }
 }
 function onNet(m) {
-  if (m.t === 'room') { net.host = true; net.code = m.code; onlineStatus(`Room ${m.code} · share this code and wait for the other player`); return; }
+  const from = Number.isInteger(m.f) ? m.f : -1;
+  // --- the room ---
+  if (m.t === 'room' || m.t === 'joined') {
+    net.host = m.t === 'room'; net.code = String(m.code); net.id = m.id;
+    room.ids = Array.isArray(m.ids) ? m.ids : [m.id];
+    room.hellos = {};
+    net.send({ t: 'hello', name: save.name, suit: save.suit, glow: save.glow });
+    roomStatus();
+    return;
+  }
+  if (m.t === 'peer' || m.t === 'left') {
+    room.ids = Array.isArray(m.ids) ? m.ids : room.ids;
+    if (m.t === 'peer') net.send({ t: 'hello', name: save.name, suit: save.suit, glow: save.glow }); // so the newcomer knows us
+    else {
+      delete room.hellos[m.id];
+      const f = game.online ? foeById(m.id) : null;
+      if (f) {
+        f.alive = false; f.mesh.visible = false; f.gone = true;
+        pairOf(f).clear();
+        feed(`<b class="bot">${esc(f.name)}</b> left`);
+      }
+    }
+    if (!game.online) roomStatus();
+    return;
+  }
   if (m.t === 'error') { onlineStatus(String(m.msg || 'Something went wrong').slice(0, 80), true); net.close(); return; }
-  if (m.t === 'start') { net.host = !!m.host; startOnline(); return; }
-  if (m.t === 'left') { opponentLeft('The other player left'); return; }
+  if (m.t === 'closed') { leaveOnline('The host closed the room', true); return; }
+  if (m.t === 'hello') { room.hellos[from] = { name: m.name, suit: m.suit, glow: m.glow }; return; }
+  if (m.t === 'begin') { if (from === 0) beginOnline(m); return; }
   if (!game.online) return;
   const fighting = game.state !== 'menu' && game.state !== 'over' && game.phase === 'fight';
-  if (m.t === 'hello') {
-    netSt.name = String(m.name || 'Rival').slice(0, 12) || 'Rival';
-    txt('n-bot', netSt.name);
-    if (isColor(m.suit) && isColor(m.glow)) paintFighter(bot.mesh, m.suit, m.glow);
-  } else if (m.t === 's') {
+  const sender = foeById(from);
+  // --- the match ---
+  if (m.t === 's') {
     const p = vec(m.p);
-    if (!p) return;
-    netSt.pos.copy(p);
-    if (Number.isFinite(m.yw)) netSt.yaw = m.yw;
-    netSt.ground = !!m.g; netSt.cloak = !!m.cl;
-    netSt.weapon = Number.isInteger(m.w) ? m.w : 0;
-    if (Number.isFinite(m.hp) && bot.alive) bot.hp = clampN(m.hp, 0, 100);
+    if (p && sender && !sender.gone) puppetState(sender, p, m.yw, m.g, m.w, m.hp, m.cl);
+  } else if (m.t === 'bs') {
+    if (from !== 0 || !Array.isArray(m.b)) return;
+    for (const b of m.b.slice(0, 8)) {
+      const f = Array.isArray(b) ? foeById(b[0]) : null, p = f ? vec(b.slice(1, 4)) : null;
+      if (f && p && f.remote) puppetState(f, p, b[4], b[5], b[6], b[7], 0);
+    }
+  } else if (m.t === 'bf') {
+    if (from !== 0 || !Array.isArray(m.s)) return;
+    const heard = new Set();
+    for (const seg of m.s.slice(0, 30)) {
+      const a = Array.isArray(seg) ? vec(seg.slice(1, 4)) : null, b = a ? vec(seg.slice(4, 7)) : null;
+      if (!a || !b) continue;
+      addTracer(a, b, 0xff6a5a, 0.14);
+      if (!heard.has(seg[0])) { heard.add(seg[0]); sfxAt('botShot', a); const f = foeById(seg[0]); if (f) f.shotT = performance.now(); }
+    }
   } else if (m.t === 'hit') {
     if (!fighting || !Number.isFinite(m.n) || m.n <= 0) return;
-    game.lastVia = !!m.via;
-    hurtPlayer(Math.min(m.n, 250), bot.pos, String(m.w || 'Sidearm').slice(0, 24));
+    const n = Math.min(m.n, 250), w = String(m.w || 'Sidearm').slice(0, 24);
+    const attacker = foeById(Number.isInteger(m.a) ? m.a : from);
+    if (m.v === net.id) hurtPlayer(n, attacker ? attacker.pos : player.pos, w, attacker);
+    else {
+      const b = foeById(m.v);
+      if (b && !b.remote && b.alive && b.damage(n)) sendDead(b.nid, Number.isInteger(m.a) ? m.a : from, w);
+    }
   } else if (m.t === 'dead') {
-    if (!fighting) return;
-    bot.alive = false; bot.hp = 0; bot.mesh.visible = false;
-    burst(bot.pos, 0xff5a4a, 60);
-    sfxAt('kill', bot.pos);
-    hitMarker(true);
-    endRound(true, !!m.via, String(m.w || 'Sidearm').slice(0, 24));
+    // Only whoever runs the victim may announce it.
+    const v = foeById(m.v);
+    if (!Number.isInteger(m.v) || !Number.isInteger(m.by) || !(m.v === from || (from === 0 && v && v.isBot))) return;
+    applyDead(m.v, m.by, String(m.w || 'Sidearm').slice(0, 24));
   } else if (m.t === 'f') {
-    // The other player fired: sound and tracers only.
-    if (m.w === -1) { sfxAt('swing', bot.pos); return; }
+    // Someone fired: sound and tracers only.
+    if (!sender) return;
+    if (m.w === -1) { sfxAt('swing', sender.pos); return; }
     const w = WEAPONS[m.w];
     if (!w || !Array.isArray(m.s)) return;
-    sfxAt(w.snd, bot.pos);
-    bot.shotT = game.time;
+    sfxAt(w.snd, sender.pos);
+    sender.shotT = performance.now();
     for (const seg of m.s.slice(0, 20)) {
       const a = vec(seg), b = vec(Array.isArray(seg) ? seg.slice(3) : null);
       if (!a || !b) continue;
@@ -2801,12 +2981,14 @@ function onNet(m) {
     const o = vec(m.o), d = vec(m.d, 1.01);
     if (!o || !d || d.lengthSq() < 0.5 || !fighting) return;
     launchGrenade(o, d.normalize(), 'ghost');
-    sfxAt('launch', bot.pos);
+    sfxAt('launch', o);
   } else if (m.t === 'push') {
-    const v = vec(m.v, 40);
+    const v = vec(m.p, 40);
     if (!v || !fighting) return;
-    player.vel.x += v.x; player.vel.z += v.z;
-    if (v.y > 0) { player.vel.y = Math.max(player.vel.y, v.y); player.onGround = false; }
+    const who = m.v === net.id ? player : foeById(m.v);
+    if (!who || (who !== player && who.remote)) return;
+    who.vel.x += v.x; who.vel.z += v.z;
+    if (v.y > 0) { who.vel.y = Math.max(who.vel.y, v.y); who.onGround = false; }
   } else if (m.t === 'fx') {
     const p = vec(m.p);
     if (!p || m.k !== 'shock') return;
@@ -2817,21 +2999,22 @@ function onNet(m) {
     sfxAt('shockwave', p);
   } else if (m.t === 'portal') {
     const o = vec(m.o), d = vec(m.d, 1.01);
-    if (!o || !d || (m.i !== 0 && m.i !== 1) || d.lengthSq() < 0.5 || game.phase !== 'fight') return;
-    if (player.inPortal && player.inPortal.pair === botPortals) ejectPlayer();
-    const res = botPortals.tryPlace(m.i, o, d.normalize());
+    if (!sender || !o || !d || (m.i !== 0 && m.i !== 1) || d.lengthSq() < 0.5 || game.phase !== 'fight') return;
+    const pair = pairOf(sender);
+    if (player.inPortal && player.inPortal.pair === pair) ejectPlayer();
+    const res = pair.tryPlace(m.i, o, d.normalize());
     if (res.ok) { sfxAt('portal', res.point, m.i); burst(res.point, BOT_COLORS[m.i], 22, 4); }
   } else if (m.t === 'pclose') {
-    if (player.inPortal && player.inPortal.pair === botPortals) ejectPlayer();
-    if (m.i === 0 || m.i === 1) botPortals.close(m.i); else botPortals.clear();
+    if (!sender) return;
+    const pair = pairOf(sender);
+    if (player.inPortal && player.inPortal.pair === pair) ejectPlayer();
+    if (m.i === 0 || m.i === 1) pair.close(m.i); else pair.clear();
   } else if (m.t === 'pad') {
     const p = pads[m.i];
     if (p && Number.isFinite(m.wait)) { p.wait = clampN(m.wait, 0, 60); p.power = null; }
   } else if (m.t === 'padc') {
     const p = pads[m.i];
-    if (p && !net.host && typeof m.k === 'string') fillPad(p, m.k);
-  } else if (m.t === 'again') {
-    if (game.state === 'over' || game.state === 'menu') startMatch();
+    if (p && from === 0 && typeof m.k === 'string') fillPad(p, m.k);
   }
 }
 $('on-create').addEventListener('click', () => { setOption('mode', 'online'); onlineConnect('create'); });
@@ -2840,7 +3023,7 @@ $('on-code').addEventListener('input', (e) => { e.target.value = e.target.value.
 
 window.__game = {
   renderer, get rivals() { return rivals; }, foes, get isTouch() { return isTouch; }, setInputMode, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, myPortals, botPortals, camera, grenades, arena, shiftS, strikes,
-  get pads() { return pads; }, net, netSt, onNet, toggleFists, selectSlot, dropWeapon, grab, get drops() { return drops; }, loadArena, buildPads, useAbility, shockwave, portalPress, portalRelease, tut, ABILITIES,
+  get pads() { return pads; }, net, room, onNet, hostBegin, toggleFists, selectSlot, dropWeapon, grab, get drops() { return drops; }, loadArena, buildPads, useAbility, shockwave, portalPress, portalRelease, tut, ABILITIES,
   step, startMatch, placePortal, keys, fire, reload, setWeapon, applyEvent, stats: () => stats,
 };
 

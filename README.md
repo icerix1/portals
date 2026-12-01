@@ -264,11 +264,23 @@ Both tracks are public domain (CC0) from OpenGameArt.org, re-encoded and level-m
 - `manifest.webmanifest`, `sw.js`, `icons/` — install and offline support
 - `vendor/` — Three.js r170 (MIT license)
 
-## Online duel
+## Game modes
 
-Two people can play each other. One presses **Create room** in the lobby and gets a four letter code; the other types it and presses **Join**. The opponent takes the bot's place.
+The lobby has two mode cards; the chosen one is marked **Selected** and Play follows it.
 
-- A small server (`server/`) only pairs the two players and passes messages between them. Each browser runs its own player: it reports its position about 20 times a second, the shooter's game decides that a shot hit, and the victim's game applies the damage and announces a death. Portals, grenades and pads are replayed on both sides.
+- **Bots**: with *Fighters* set to 2 it is the classic portal duel in rounds against one bot. With 4, 6 or 8 it is a **free-for-all**: everyone against everyone, the fallen come back after three seconds, and the first to the kill target (9, 15 or 21) wins.
+- **Online**: up to 8 players in a room, always as a free-for-all. Empty seats, up to the *Fighters* setting, are filled with bots.
+
+Eight fighters stay affordable because the extra bots use a lighter mesh (about a fifth of the triangles), share one height map, take turns at path-finding and fight without portals.
+
+## Online
+
+One player presses **Create room** (or Play with the Online card selected) and gets a four letter code. The others type it and press **Join**. When everyone is in, the host presses **Play**.
+
+- A small server (`server/`) only gathers the players and passes messages between them. Every browser runs its own fighter and reports its position about 20 times a second.
+- The host also runs the bots that fill the empty seats and reports them the same way.
+- Whoever fires decides that a shot hit and tells whoever runs the victim (the victim's own game, or the host for a bot); that game applies the damage and announces a knock-out, which is what everyone counts for the score. Portals, grenades and pads are replayed on every side.
+- If the host leaves, the room closes. If anyone else leaves, the match goes on without them.
 - Random events, arena shifts and the kill replay are left out online. Weapons dropped on the floor are only visible to whoever dropped them.
 - The game connects to the server at `wss://puffgate.onrender.com` (set as `SERVER` in `src/main.js`). When the page is opened from `localhost` it uses `ws://localhost:8787` instead.
 
