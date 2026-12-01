@@ -213,12 +213,21 @@ Every so often an event is announced and then lasts a few seconds. It affects bo
 
 ## Sound
 
-Everything is synthesized in the browser with WebAudio, with no audio files: weapon, reload, movement, portal and interface effects, plus two generated music tracks scored like a modern shooter: filtered, detuned synth voices, a distortion bus for bass and guitars, heavy drums and a generated reverb.
+**Music** is two recorded tracks in `audio/`, streamed while you play:
 
-- **Lobby**: 90 bpm in D minor — a dark string pad over a drone, a muted ticking pulse, low war drums and a sparse piano motif.
-- **Battle**: 136 bpm in E minor — a driving distorted riff, heavy kick and snare, a string ostinato and a brass theme, arranged as a 16 bar A/B form with tom fills. It has three intensities: drone and pulse between rounds, full in a fight, and an added string tremolo at low health.
+- **Lobby**: an electronic cyberpunk track.
+- **Battle**: a metal track. Between rounds it is muffled and turned down, and it opens up again when the fight starts.
 
-The track changes on the beat when a match starts or ends.
+The tracks cross-fade when a match starts or ends. If the files cannot be loaded, a generated score (a dark lobby piece and a distorted battle riff) plays instead.
+
+**Effects** are synthesized in the browser with WebAudio, with no audio files. They are built from layered, filtered noise and low thumps rather than beeps — a sharp crack, a coloured body, a punch and a tail for each shot — and every effect passes through a short room reverb. They cover weapons, reload stages, movement, portals, abilities and the interface.
+
+### Music credits
+
+Both tracks are public domain (CC0) from OpenGameArt.org, re-encoded and level-matched:
+
+- Battle: "Silver Bullet" by Kirill09 — https://opengameart.org/content/silver-bullet
+- Lobby: "Welcome Mix" from "T & T Free Cyberpunk Pack 2" by Bobjt (first 2:36) — https://opengameart.org/content/t-t-free-cyberpunk-pack-2
 
 ## Layout
 
@@ -230,7 +239,8 @@ The track changes on the beat when a match starts or ends.
 - `src/fighter.js` — the character: skin generation, painting and animation
 - `src/physics.js` — body collision and jetpack shared by player and bot
 - `src/world.js` — arenas, moving pieces, pads and collision
-- `src/audio.js` — synthesized effects and music
+- `src/audio.js` — synthesized effects, the music player and the fallback score
+- `audio/` — the two music tracks
 - `fonts/` — Barlow and Barlow Condensed (SIL Open Font License)
 - `manifest.webmanifest`, `sw.js`, `icons/` — install and offline support
 - `vendor/` — Three.js r170 (MIT license)

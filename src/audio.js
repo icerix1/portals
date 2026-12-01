@@ -1,5 +1,6 @@
-// All sound is synthesized with WebAudio: effects and a generated music loop.
-// Nothing is loaded from files.
+// Sound effects are synthesized with WebAudio from layered, filtered noise and
+// low thumps (no beeps). Music is two recorded tracks in audio/; if they cannot
+// be loaded, a generated score plays instead.
 let ctx = null;
 let master = null, sfxBus = null, musicBus = null, delay = null;
 const vol = { sfx: 0.8, music: 0.5 };
@@ -17,6 +18,12 @@ export function initAudio() {
   sfxBus = ctx.createGain();
   musicBus = ctx.createGain();
   sfxBus.connect(master);
+  // A short room on every effect, so shots and clicks sit in a space.
+  const rl = Math.floor(ctx.sampleRate * 0.9), rimp = ctx.createBuffer(2, rl, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = rimp.getChannelData(c); for (let i = 0; i < rl; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 4); }
+  const room = ctx.createConvolver(), send = ctx.createGain();
+  room.buffer = rimp; send.gain.value = 0.2;
+  sfxBus.connect(send).connect(room).connect(master);
   musicBus.connect(master);
   // A feedback echo the music lead is sent to.
   delay = ctx.createDelay(1);
@@ -74,7 +81,8 @@ function noise(dur, gain = 0.5, cutoff = 2000, at = 0, o = {}) {
   src.buffer = noiseBuf;
   src.loop = true;
   const f = ctx.createBiquadFilter();
-  f.type = o.hp ? 'highpass' : 'lowpass'; f.frequency.value = cutoff;
+  f.type = o.bp ? 'bandpass' : o.hp ? 'highpass' : 'lowpass'; f.frequency.value = cutoff;
+  if (o.bp) f.Q.value = o.q || 0.9;
   const g = ctx.createGain();
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
@@ -110,76 +118,84 @@ export function sfxAt(name, pos, ...args) {
   setTimeout(() => last.disconnect(), 3000);
 }
 
+// The building blocks of every effect.
+const crack = (g, d = 0.03, f = 3500, at = 0) => noise(d, g, f, at, HP);              // the sharp front of a shot or click
+const body = (g, d, f, at = 0, q = 0.9) => noise(d, g, f, at, { bp: true, q });       // its coloured middle
+const rumble = (g, d, f, at = 0) => noise(d, g, f, at);                               // the dull tail
+const thump = (g, f = 120, d = 0.12, at = 0, to = f * 0.4) => tone(f, d, 'sine', g, to, at); // the punch in the chest
+const ring = (f, d, g, at = 0, to = null) => tone(f, d, 'sine', g, to, at);           // a soft pure tone
+
 export const sfx = {
   // weapons
-  pistol() { tone(700, 0.07, 'square', 0.3, 160); noise(0.06, 0.35, 4200); },
-  rifle() { tone(520, 0.08, 'square', 0.25, 140); noise(0.05, 0.25, 5000); },
-  shotgun() { noise(0.3, 0.9, 1400); tone(140, 0.2, 'sawtooth', 0.4, 50); },
-  bouncer() { tone(880, 0.09, 'triangle', 0.3, 300); noise(0.04, 0.2, 4200); },
-  minigun() { tone(300, 0.04, 'square', 0.16, 120); noise(0.035, 0.22, 3800); },
-  flame() { noise(0.09, 0.3, 1100 + Math.random() * 500); },
-  blink() { tone(1500, 0.14, 'sine', 0.3, 400); noise(0.08, 0.2, 5000, 0, HP); },
-  barrier() { tone(260, 0.5, 'sine', 0.3, 520); tone(390, 0.5, 'sine', 0.2, 780); },
-  mend() { [523, 659, 784].forEach((f, i) => tone(f, 0.16, 'sine', 0.25, null, i * 0.08)); },
-  launch() { tone(180, 0.18, 'sine', 0.5, 70); noise(0.08, 0.3, 900); },
-  rail() { tone(1800, 0.35, 'sawtooth', 0.35, 120); noise(0.15, 0.4, 6000); },
-  bounce() { tone(260, 0.05, 'triangle', 0.18, 180); },
-  boom() { noise(0.7, 1.0, 700); tone(90, 0.5, 'sawtooth', 0.6, 30); },
-  empty() { tone(1100, 0.025, 'square', 0.15); noise(0.02, 0.15, 3000, 0, HP); },
+  pistol() { crack(0.5, 0.03, 3200); body(0.45, 0.09, 1400); thump(0.5, 170, 0.09); rumble(0.18, 0.22, 900); },
+  rifle() { crack(0.4, 0.025, 4000); body(0.38, 0.07, 1800); thump(0.4, 150, 0.07); rumble(0.12, 0.16, 1100); },
+  shotgun() { crack(0.6, 0.05, 2500); body(0.8, 0.18, 900); thump(0.8, 110, 0.2); rumble(0.4, 0.45, 600); },
+  bouncer() { body(0.35, 0.08, 2400, 0, 3); ring(520, 0.12, 0.3, 0, 180); crack(0.25, 0.02, 5000); },
+  minigun() { crack(0.3, 0.018, 3500); body(0.3, 0.045, 1500); thump(0.3, 140, 0.05); },
+  flame() { rumble(0.3, 0.12, 900 + Math.random() * 500); body(0.12, 0.1, 2600); },
+  launch() { thump(0.6, 150, 0.2, 0, 60); body(0.4, 0.1, 500); rumble(0.2, 0.15, 1500); },
+  rail() { body(0.3, 0.3, 5000, 0, 4); thump(0.6, 90, 0.5, 0, 35); crack(0.6, 0.06, 4500); rumble(0.35, 0.6, 1800); ring(2400, 0.4, 0.08, 0, 300); },
+  bounce() { body(0.2, 0.04, 1800, 0, 5); thump(0.15, 300, 0.05); },
+  boom() { thump(1, 95, 0.6, 0, 28); rumble(1, 0.8, 650); body(0.5, 0.3, 1500); crack(0.5, 0.05, 2500); },
+  empty() { crack(0.2, 0.012, 4000); body(0.2, 0.02, 2200, 0, 6); },
   // reload stages
-  magOut() { noise(0.05, 0.3, 2500, 0, HP); tone(320, 0.05, 'square', 0.14, 220); },
-  magIn() { noise(0.04, 0.35, 1800); tone(180, 0.07, 'square', 0.22, 120); tone(520, 0.03, 'square', 0.12, null, 0.05); },
-  rack() { noise(0.05, 0.3, 3200, 0, HP); noise(0.06, 0.32, 2200, 0.1, HP); tone(240, 0.04, 'square', 0.14, null, 0.1); },
-  shell() { tone(420, 0.04, 'triangle', 0.22, 300); noise(0.03, 0.2, 2600); },
-  pump() { noise(0.07, 0.35, 1500); noise(0.07, 0.35, 2100, 0.13); },
-  swap() { noise(0.05, 0.2, 2600, 0, HP); tone(260, 0.04, 'triangle', 0.12); },
-  swing() { noise(0.09, 0.22, 1800, 0, HP); },
-  punch() { noise(0.07, 0.6, 600); tone(150, 0.1, 'sine', 0.5, 60); },
+  magOut() { crack(0.25, 0.02, 3000); body(0.3, 0.04, 1300, 0, 4); body(0.15, 0.05, 700, 0.05); },
+  magIn() { body(0.35, 0.04, 1000, 0, 4); crack(0.25, 0.015, 3500, 0.045); thump(0.2, 200, 0.04, 0.045); },
+  rack() { crack(0.3, 0.03, 3000); body(0.3, 0.04, 1800, 0, 3); crack(0.3, 0.03, 2600, 0.1); body(0.35, 0.05, 1400, 0.1, 3); },
+  shell() { body(0.3, 0.035, 1500, 0, 4); crack(0.2, 0.015, 3500, 0.03); },
+  pump() { body(0.4, 0.07, 900, 0, 2); crack(0.25, 0.03, 2800); body(0.4, 0.07, 1200, 0.13, 2); crack(0.25, 0.03, 3000, 0.13); },
+  swap() { rumble(0.15, 0.08, 1800); crack(0.12, 0.02, 3500, 0.05); },
+  swing() { body(0.25, 0.12, 1200, 0, 1.2); },
+  punch() { thump(0.7, 140, 0.12, 0, 55); body(0.5, 0.06, 700); crack(0.2, 0.02, 2500); },
   // movement
-  jet() { noise(0.1, 0.13, 900); },
-  step() { noise(0.045, 0.16, 520 + Math.random() * 180); },
-  jump() { noise(0.08, 0.16, 900); tone(160, 0.09, 'sine', 0.12, 240); },
-  land() { noise(0.1, 0.3, 380); tone(80, 0.1, 'sine', 0.25, 50); },
-  botStep() { noise(0.05, 0.3, 420 + Math.random() * 160); },
-  casing() { tone(2600 + Math.random() * 900, 0.03, 'triangle', 0.05); },
+  jet() { rumble(0.13, 0.1, 900); },
+  step() { rumble(0.16, 0.045, 520 + Math.random() * 180); },
+  jump() { rumble(0.16, 0.08, 900); thump(0.1, 160, 0.08); },
+  land() { rumble(0.3, 0.1, 380); thump(0.25, 80, 0.1, 0, 50); },
+  botStep() { rumble(0.3, 0.05, 420 + Math.random() * 160); },
+  casing() { ring(3200 + Math.random() * 900, 0.05, 0.04); },
   // abilities
-  dash() { noise(0.18, 0.45, 2400, 0, HP); tone(300, 0.16, 'sawtooth', 0.2, 900); },
-  shockwave() { noise(0.4, 0.8, 500); tone(160, 0.4, 'sine', 0.6, 40); },
-  cloak() { tone(1200, 0.4, 'sine', 0.2, 300); },
-  recall() { tone(300, 0.3, 'triangle', 0.3, 1200); tone(1200, 0.2, 'triangle', 0.2, 300, 0.15); },
-  skill() { [523, 698, 880].forEach((f, i) => tone(f, 0.1, 'square', 0.2, null, i * 0.07)); },
+  dash() { body(0.45, 0.2, 2000, 0, 0.8); thump(0.2, 200, 0.15); },
+  shockwave() { thump(0.8, 150, 0.45, 0, 35); rumble(0.8, 0.45, 500); body(0.3, 0.25, 1200); },
+  cloak() { body(0.2, 0.4, 3000, 0, 6); ring(900, 0.4, 0.12, 0, 250); },
+  recall() { body(0.3, 0.35, 1500, 0, 5); ring(300, 0.3, 0.2, 0, 900); thump(0.3, 120, 0.2, 0.25); },
+  blink() { body(0.3, 0.1, 4000, 0, 2); ring(1200, 0.12, 0.15, 0, 400); },
+  barrier() { ring(180, 0.5, 0.35, 0, 260); body(0.25, 0.4, 800, 0, 5); },
+  mend() { [523, 659, 784].forEach((f, i) => ring(f, 0.3, 0.2, i * 0.08)); },
+  skill() { body(0.3, 0.08, 2500, 0, 3); ring(660, 0.12, 0.2); ring(990, 0.2, 0.18, 0.07); },
   // portals
-  portal(i) { tone(i ? 520 : 330, 0.3, 'sine', 0.4, i ? 1040 : 660); },
-  portalFail() { tone(160, 0.15, 'sawtooth', 0.25, 90); },
-  teleport() { tone(900, 0.18, 'sine', 0.3, 200); noise(0.12, 0.2, 800); },
+  portal(i) { ring(i ? 520 : 330, 0.3, 0.4, 0, i ? 1040 : 660); body(0.2, 0.25, i ? 2400 : 1600, 0, 4); },
+  portalFail() { thump(0.3, 140, 0.14, 0, 80); body(0.15, 0.06, 500); },
+  teleport() { ring(900, 0.18, 0.3, 0, 200); rumble(0.2, 0.12, 800); },
   // combat feedback
-  hit() { tone(1300, 0.04, 'square', 0.15); },
-  botShot() { tone(380, 0.09, 'square', 0.2, 110); noise(0.05, 0.2, 3500); },
-  kill() { tone(220, 0.25, 'sawtooth', 0.35, 55); noise(0.2, 0.4, 900); },
-  hurt() { tone(110, 0.2, 'sawtooth', 0.5, 70); },
-  death() { tone(300, 1.0, 'sawtooth', 0.5, 40); },
-  heartbeat() { tone(58, 0.12, 'sine', 0.6, 40); tone(52, 0.14, 'sine', 0.45, 36, 0.17); },
+  hit() { body(0.3, 0.02, 3200, 0, 3); ring(1700, 0.03, 0.12); },
+  botShot() { crack(0.3, 0.03, 3000); body(0.3, 0.08, 1300); thump(0.3, 160, 0.08); },
+  kill() { thump(0.6, 180, 0.3, 0, 45); rumble(0.4, 0.25, 900); ring(880, 0.25, 0.12, 0.02); },
+  hurt() { thump(0.6, 110, 0.2, 0, 60); body(0.3, 0.06, 500); },
+  death() { ring(220, 1.0, 0.5, 0, 35); rumble(0.4, 0.9, 400); },
+  heartbeat() { thump(0.6, 58, 0.12, 0, 40); thump(0.45, 52, 0.14, 0.17, 36); },
   // pickups
-  power() { [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.12, 'triangle', 0.26, null, i * 0.06)); },
-  pickup() { tone(660, 0.08, 'sine', 0.3); tone(990, 0.12, 'sine', 0.3, null, 0.08); },
-  weaponPickup() { noise(0.05, 0.25, 2000); [330, 495, 660].forEach((f, i) => tone(f, i === 2 ? 0.14 : 0.07, 'square', 0.18, null, i * 0.07)); },
+  power() { [392, 523, 659, 784, 1046].forEach((f, i) => ring(f, 0.3, 0.2, i * 0.06)); body(0.15, 0.4, 5000, 0, 3); },
+  pickup() { ring(660, 0.1, 0.3); ring(990, 0.2, 0.3, 0.08); },
+  weaponPickup() { body(0.35, 0.05, 1000, 0, 3); crack(0.25, 0.02, 3000, 0.06); body(0.3, 0.05, 1500, 0.06, 3); thump(0.2, 180, 0.06); },
   // match flow
-  count() { tone(520, 0.1, 'square', 0.22); },
-  go() { tone(780, 0.35, 'square', 0.28, 1040); },
-  win() { [440, 554, 660, 880].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.15, 'square', 0.3, null, i * 0.16)); },
-  roundWon() { tone(523, 0.12, 'triangle', 0.3); tone(784, 0.3, 'triangle', 0.3, null, 0.12); },
-  warn() { [0, 0.2, 0.4].forEach((d) => tone(660, 0.12, 'square', 0.25, null, d)); },
-  event() { tone(220, 0.5, 'sawtooth', 0.3, 660); },
-  thunder() { noise(0.5, 0.9, 1200); tone(70, 0.5, 'sawtooth', 0.5, 28); noise(0.06, 0.6, 7000, 0, HP); },
-  shift() { tone(70, 1.4, 'sawtooth', 0.3, 110); noise(1.2, 0.25, 420); },
-  eventEnd() { tone(660, 0.3, 'sine', 0.25, 330); },
+  count() { thump(0.5, 110, 0.14, 0, 70); body(0.2, 0.03, 2000, 0, 3); },
+  go() { thump(0.8, 130, 0.4, 0, 45); rumble(0.4, 0.5, 1500); crack(0.3, 0.05, 3000); },
+  win() { thump(0.5, 110, 0.4, 0, 50); [440, 554, 660, 880].forEach((f, i) => { ring(f, 1.3, 0.2, i * 0.08); ring(f * 2, 0.9, 0.05, i * 0.08); }); },
+  roundWon() { ring(523, 0.35, 0.25); ring(784, 0.5, 0.25, 0.12); },
+  warn() { [0, 0.2, 0.4].forEach((d) => { ring(620, 0.13, 0.3, d, 560); ring(1240, 0.1, 0.06, d); }); },
+  event() { ring(180, 0.5, 0.35, 0, 520); rumble(0.2, 0.5, 2000); },
+  thunder() { rumble(0.9, 0.5, 1200); thump(0.6, 70, 0.6, 0, 28); crack(0.6, 0.06, 5000); },
+  shift() { ring(70, 1.4, 0.4, 0, 110); rumble(0.25, 1.2, 420); },
+  eventEnd() { ring(660, 0.3, 0.25, 0, 330); },
   // interface
-  uiHover() { tone(1400, 0.02, 'sine', 0.05); },
-  uiClick() { tone(520, 0.05, 'square', 0.14, 760); },
-  uiStart() { tone(330, 0.1, 'square', 0.22); tone(660, 0.25, 'square', 0.24, 990, 0.1); },
+  uiHover() { body(0.06, 0.015, 3000, 0, 4); },
+  uiClick() { body(0.2, 0.025, 1800, 0, 3); thump(0.15, 220, 0.04); },
+  uiStart() { thump(0.5, 140, 0.25, 0, 60); body(0.3, 0.2, 1500, 0, 1); crack(0.2, 0.03, 3000); },
 };
 
-// ---------- Music ----------
+// ---------- Generated music (fallback) ----------
+// Used only when the recorded tracks cannot be loaded.
 // Two compositions scored like a modern shooter rather than a chiptune:
 // filtered, detuned synth voices, a distorted bass and guitar bus, big drums
 // and a reverb. One step sequencer plays both.
@@ -393,7 +409,7 @@ const BATTLE = {
   },
 };
 
-export const music = {
+const synthMusic = {
   mode: 'menu',
   track: LOBBY,
   timer: null,
@@ -421,5 +437,66 @@ export const music = {
       this.step = (this.step + 1) % (tr.bars * 16);
       this.next += step;
     }
+  },
+};
+
+// ---------- Music ----------
+// Two recorded tracks, streamed from audio/: one for the lobby and one for
+// matches. They cross-fade when the mode changes; between rounds (`calm`) the
+// battle track is muffled and turned down, and opens up again for the fight.
+const TRACKS = { menu: 'audio/menu.mp3', battle: 'audio/battle.mp3' };
+export const music = {
+  mode: 'menu',
+  started: false,
+  synth: false,
+  els: {}, gains: {}, filter: null, stopT: {},
+  set(mode) {
+    if (mode === this.mode && this.started) return;
+    this.mode = mode;
+    this.apply();
+  },
+  start() {
+    if (!ctx || this.started) return;
+    this.started = true;
+    try {
+      this.filter = ctx.createBiquadFilter();
+      this.filter.type = 'lowpass'; this.filter.frequency.value = 20000; this.filter.Q.value = 0.5;
+      this.filter.connect(musicBus);
+      for (const k in TRACKS) {
+        const el = new Audio(TRACKS[k]);
+        el.loop = true; el.preload = 'auto';
+        el.addEventListener('error', () => this.useSynth());
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        ctx.createMediaElementSource(el).connect(g).connect(this.filter);
+        this.els[k] = el; this.gains[k] = g;
+        // Start both inside the tap that enabled sound, so phones let them play later.
+        const p = el.play();
+        if (p) p.then(() => { if (this.want() !== k) el.pause(); }).catch(() => {});
+      }
+    } catch { this.useSynth(); return; }
+    this.apply();
+  },
+  want() { return this.mode === 'menu' ? 'menu' : 'battle'; },
+  // The generated score takes over if a file is missing or cannot be decoded.
+  useSynth() {
+    if (this.synth) return;
+    this.synth = true;
+    for (const k in this.els) { this.els[k].pause(); this.gains[k].gain.value = 0; }
+    synthMusic.set(this.mode);
+    synthMusic.start();
+  },
+  apply() {
+    if (!ctx || !this.started) return;
+    if (this.synth) { synthMusic.set(this.mode); return; }
+    const want = this.want(), now = ctx.currentTime, calm = this.mode === 'calm';
+    for (const k in this.els) {
+      const el = this.els[k], on = k === want;
+      this.gains[k].gain.setTargetAtTime(on ? (calm ? 1.2 : 2.2) : 0, now, on ? 0.25 : 0.4);
+      clearTimeout(this.stopT[k]);
+      if (on) { if (el.paused) el.play().catch(() => {}); }
+      else this.stopT[k] = setTimeout(() => { el.pause(); if (k === 'battle') el.currentTime = 0; }, 1800);
+    }
+    this.filter.frequency.setTargetAtTime(calm ? 700 : 20000, now, calm ? 0.3 : 0.12);
   },
 };
