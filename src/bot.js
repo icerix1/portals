@@ -599,7 +599,7 @@ export class Bot {
         } else if (this.ability.id === 'mend') {
           if (this.hp < 50) { this.hp = Math.min(100, this.hp + 50); this.ctx.burst(this.pos, 0x5dff8a, 24, 3); sfxAt('mend', this.pos); used = true; }
         } else if (fighting && this.los && dist > 15 && this.onGround) {
-          // dash, blink, cloak and recall all work as a dash for the bot
+          // dash and cloak both work as a dash for the bot
           this.vel.x = dx0 / dist * 30; this.vel.z = dz0 / dist * 30;
           this.dashT = 0.2;
           this.ctx.burst(this.pos, 0xffffff, 16, 4);

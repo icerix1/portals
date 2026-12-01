@@ -237,8 +237,6 @@ const ABILITIES = {
   dash: { name: 'Dash', color: 0xffffff, hint: 'A burst of speed' },
   shockwave: { name: 'Shockwave', color: 0xff9a3d, hint: 'Blasts the bot away' },
   cloak: { name: 'Cloak', color: 0x9aa7ff, hint: 'The bot loses you' },
-  recall: { name: 'Recall', color: 0x7dffd8, hint: 'Back to where you were' },
-  blink: { name: 'Blink', color: 0xc9a2ff, hint: 'Jump to where you look' },
   barrier: { name: 'Barrier', color: 0x6bc8ff, hint: 'Nothing hurts you for a moment' },
   mend: { name: 'Mend', color: 0x5dff8a, hint: 'A burst of health' },
 };
@@ -1820,20 +1818,6 @@ function useAbility() {
   } else if (ab.id === 'cloak') {
     env.cloak = 5;
     sfx.cloak();
-  } else if (ab.id === 'blink') {
-    // Blink: straight to the spot in the crosshair, up to 18 m away.
-    camera.updateMatrixWorld();
-    const { origin, dir } = aim();
-    const hit = rayBoxes(origin, dir, 18);
-    const d = Math.max(0, (hit ? hit.t : 18) - 0.7);
-    if (d < 1) return;
-    if (player.inPortal) ejectPlayer();
-    burst(player.pos, 0xc9a2ff, 26, 5);
-    player.pos.addScaledVector(dir, d);
-    player.inPortal = null;
-    player.vel.y = Math.max(player.vel.y, 0);
-    burst(player.pos, 0xc9a2ff, 26, 5);
-    sfx.blink();
   } else if (ab.id === 'barrier') {
     player.fx.guard = 2.5;
     burst(player.pos, 0x6bc8ff, 30, 4);
@@ -1843,18 +1827,7 @@ function useAbility() {
     player.hp = Math.min(100, player.hp + 60);
     burst(player.pos, 0x5dff8a, 30, 4);
     sfx.mend();
-  } else {
-    // Recall: back to where you stood about three seconds ago.
-    const past = rec.frames[0];
-    if (!past) return;
-    if (player.inPortal) ejectPlayer();
-    burst(player.pos, 0x7dffd8, 26, 5);
-    player.pos.fromArray(past.p);
-    player.vel.set(0, 0, 0);
-    player.inPortal = null;
-    burst(player.pos, 0x7dffd8, 26, 5);
-    sfx.recall();
-  }
+  } else return;
   buzz(25);
   game.abilityCd = 0.7;
   if (--ab.charges <= 0) game.ability = null;

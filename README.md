@@ -172,8 +172,6 @@ Three triangle pads per arena hand out a random ability, and refill about 25 sec
 - **Dash**: a burst of speed in the direction you look.
 - **Shockwave**: hurts and throws the bot if it is close and in sight.
 - **Cloak**: the bot loses you for five seconds, or until you shoot.
-- **Recall**: snaps you back to where you were about three seconds ago.
-- **Blink**: jumps you to the spot in your crosshair, up to 18 m away.
 - **Barrier**: nothing hurts you for two and a half seconds.
 - **Mend**: gives back 60 health at once.
 
