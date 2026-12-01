@@ -213,7 +213,12 @@ Every so often an event is announced and then lasts a few seconds. It affects bo
 
 ## Sound
 
-Everything is synthesized in the browser with WebAudio, with no audio files: weapon, reload, movement, portal and interface effects, plus a generated music loop that is calmer in the lobby, fuller in a fight and more urgent at low health.
+Everything is synthesized in the browser with WebAudio, with no audio files: weapon, reload, movement, portal and interface effects, plus two generated music tracks.
+
+- **Lobby**: a laid-back 84 bpm tune in F major with a swing feel — electric piano chords, a slow echoing melody, sub bass and a soft kick, rim and shaker.
+- **Battle**: a 128 bpm track in E minor with four-on-the-floor drums, an offbeat saw bass, arpeggios and a lead hook, arranged as a 16 bar A/B form with snare-roll fills. It has three intensities: stripped back between rounds, full in a fight and more urgent at low health.
+
+The track changes on the beat when a match starts or ends.
 
 ## Layout
 

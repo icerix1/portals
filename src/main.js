@@ -843,6 +843,7 @@ function afterRound() {
 function endMatch() {
   const won = game.you > game.bot;
   game.state = 'over';
+  music.set('calm');
   if (won) { sfx.win(); save.wins++; } else save.losses++;
   const cr = save.career;
   cr.matches++;
@@ -2206,7 +2207,7 @@ function step(dt) {
       music.set(low ? 'tense' : 'fight');
       game.beat -= dt;
       if (low && game.beat <= 0) { game.beat = 0.85; sfx.heartbeat(); }
-    }
+    } else music.set('calm');
   } else if (game.state !== 'paused') {
     updateEvents(dt);
     updateLobby(dt);

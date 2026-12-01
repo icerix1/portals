@@ -20,7 +20,7 @@ export function initAudio() {
   musicBus.connect(master);
   // A feedback echo the music lead is sent to.
   delay = ctx.createDelay(1);
-  delay.delayTime.value = 0.32;
+  delay.delayTime.value = 60 / 84 * 0.75; // a dotted eighth of the lobby tempo
   const fb = ctx.createGain();
   fb.gain.value = 0.35;
   delay.connect(fb).connect(delay);
@@ -180,23 +180,162 @@ export const sfx = {
 };
 
 // ---------- Music ----------
-// A step sequencer in A minor. `menu` is pads and a slow lead; `fight` adds
-// drums, bass and a faster arpeggio; `tense` (low health) pushes it harder.
-const BPM = 112;
-const STEP = 60 / BPM / 4; // sixteenth note
+// Two separate compositions played by one step sequencer.
+//   LOBBY  - 84 bpm, F major, swung: electric piano chords, a slow melody,
+//            sub bass and a soft kick / rim / shaker.
+//   BATTLE - 128 bpm, E minor: four-on-the-floor drums, offbeat saw bass,
+//            arpeggios and a lead hook, in a 16 bar A/B form with fills.
+// The battle track has three intensities: `calm` (between rounds), `fight`
+// and `tense` (low health). Tracks change on the next beat.
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
-// One chord per bar: Am, F, C, G (root + chord tones, as MIDI notes).
-const BARS = [
-  { root: 33, tones: [57, 60, 64, 69] },
-  { root: 29, tones: [53, 57, 60, 65] },
-  { root: 36, tones: [55, 60, 64, 67] },
-  { root: 31, tones: [55, 59, 62, 67] },
-];
-const BASS = [0, -1, 0, -1, 12, -1, 0, 0, -1, 0, 12, -1, 0, -1, 7, 12];
-const ARP = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 2];
+const mus = (o) => ({ abs: true, out: musicBus, ...o });
+const echo = (o) => ({ abs: true, out: delay, ...o });
+
+const LOBBY = {
+  bpm: 84, bars: 16, swing: 0.2,
+  chords: [
+    { root: 41, tones: [53, 57, 60, 64] }, // Fmaj7
+    { root: 45, tones: [52, 55, 57, 60] }, // Am7
+    { root: 38, tones: [53, 57, 60, 62] }, // Dm7
+    { root: 34, tones: [53, 57, 62, 65] }, // Bbmaj7
+    { root: 41, tones: [53, 57, 60, 64] }, // Fmaj7
+    { root: 36, tones: [52, 55, 60, 62] }, // Cadd9
+    { root: 38, tones: [53, 57, 60, 62] }, // Dm7
+    { root: 34, tones: [53, 58, 62, 65] }, // Bb
+  ],
+  // [step, note, length in steps] per bar.
+  melody: [
+    [[0, 72, 3], [4, 69, 2], [6, 72, 2], [10, 74, 4]],
+    [[0, 76, 3], [4, 72, 2], [8, 69, 6]],
+    [[0, 74, 3], [4, 72, 2], [6, 69, 2], [10, 65, 4]],
+    [[0, 67, 3], [6, 65, 2], [8, 62, 6]],
+    [[0, 72, 3], [4, 69, 2], [6, 72, 2], [10, 77, 4]],
+    [[0, 76, 3], [4, 74, 2], [8, 72, 2], [12, 67, 4]],
+    [[0, 69, 3], [4, 74, 2], [6, 77, 2], [10, 74, 4]],
+    [[0, 74, 6], [8, 72, 3], [12, 67, 4]],
+  ],
+  play(bar, s, t, step) {
+    const c = this.chords[bar % 8];
+    const second = bar >= 8; // second pass: the melody rests, chimes answer
+    // Electric piano: syncopated stabs, a sine with a soft octave on top.
+    if (s === 0 || s === 6 || s === 11) {
+      const len = step * (s === 0 ? 5.5 : 4), g = s === 0 ? 0.085 : 0.055;
+      for (const n of c.tones) {
+        tone(midi(n), len, 'sine', g, null, t, mus({ attack: 0.012 }));
+        tone(midi(n + 12), len * 0.5, 'triangle', g * 0.28, null, t, mus({ cutoff: 2600 }));
+      }
+    }
+    // Warm pad under everything.
+    if (s === 0) {
+      for (const n of [c.tones[0], c.tones[2]]) {
+        tone(midi(n) * 1.003, step * 16, 'sawtooth', 0.022, null, t, mus({ cutoff: 650, attack: 0.7 }));
+      }
+    }
+    // Sub bass.
+    if (s === 0) tone(midi(c.root), step * 6, 'sine', 0.34, null, t, mus());
+    if (s === 10) tone(midi(c.root), step * 3.5, 'sine', 0.28, null, t, mus());
+    if (s === 14 && bar % 2 === 1) tone(midi(c.root + 7), step * 1.8, 'sine', 0.22, null, t, mus());
+    // Drums: soft kick, rim click, shaker.
+    if (s === 0 || s === 10) tone(95, 0.2, 'sine', 0.5, 40, t, mus());
+    if (s === 4 || s === 12) { noise(0.03, 0.1, 2600, t, mus({ hp: true })); tone(820, 0.035, 'triangle', 0.09, 600, t, mus()); }
+    if (s % 2 === 0) noise(0.04, s % 4 === 2 ? 0.045 : 0.022, 6500, t, mus({ hp: true }));
+    // Melody, with echo. On the second pass the first half is chimes instead.
+    if (!second || bar >= 12) {
+      for (const [at, n, len] of this.melody[bar % 8]) {
+        if (at !== s) continue;
+        tone(midi(n), step * len * 1.1, 'triangle', 0.1, null, t, echo({ cutoff: 2800, attack: 0.02 }));
+        tone(midi(n + 12), step * len * 0.6, 'sine', 0.025, null, t, echo());
+      }
+    } else if (s % 4 === 2) {
+      tone(midi(c.tones[[3, 1, 2, 0][s >> 2]] + 24), step * 2.5, 'sine', 0.045, null, t, echo());
+    }
+  },
+};
+
+const BATTLE = {
+  bpm: 128, bars: 16, swing: 0,
+  chords: (() => {
+    const Em = { root: 40, tones: [52, 55, 59, 64] }, C = { root: 36, tones: [52, 55, 60, 64] },
+      D = { root: 38, tones: [50, 54, 57, 62] }, G = { root: 43, tones: [50, 55, 59, 62] },
+      B = { root: 35, tones: [51, 54, 59, 63] };
+    return [Em, Em, C, D, Em, Em, C, D, Em, G, D, C, Em, G, D, B];
+  })(),
+  bass: [-1, 0, 12, 0, -1, 0, 12, 0, -1, 0, 12, 0, -1, 0, 7, 12],
+  arpAt: { 0: 0, 3: 2, 6: 3, 8: 2, 11: 1, 14: 3 }, // 3-3-2 grouping
+  lead: {
+    8: [[0, 64, 3], [3, 67, 3], [6, 71, 2], [8, 69, 4], [12, 67, 4]],
+    9: [[0, 67, 3], [3, 71, 3], [6, 74, 2], [8, 71, 8]],
+    10: [[0, 69, 3], [3, 66, 3], [6, 69, 2], [8, 74, 4], [12, 69, 4]],
+    11: [[0, 67, 6], [6, 64, 2], [8, 60, 4], [12, 64, 4]],
+    12: [[0, 64, 3], [3, 67, 3], [6, 71, 2], [8, 69, 4], [12, 67, 4]],
+    13: [[0, 67, 3], [3, 71, 3], [6, 74, 2], [8, 76, 8]],
+    14: [[0, 78, 3], [3, 74, 3], [6, 69, 2], [8, 66, 8]],
+    15: [[0, 71, 4], [4, 75, 4], [8, 78, 8]],
+  },
+  play(bar, s, t, step, mode) {
+    const c = this.chords[bar];
+    const calm = mode === 'calm', tense = mode === 'tense';
+    const B = bar >= 8, fill = (bar === 7 || bar === 15) && s >= 8;
+    // Pad.
+    if (s === 0) {
+      for (const n of c.tones.slice(0, 3)) {
+        for (const det of [-6, 6]) {
+          tone(midi(n) * Math.pow(2, det / 1200), step * 16, 'sawtooth', calm ? 0.04 : 0.026, null, t,
+            mus({ cutoff: calm ? 800 : 1100, attack: 0.3 }));
+        }
+      }
+    }
+    if (calm) {
+      // Between rounds: a heartbeat of bass, sparse arpeggio, ticking hats.
+      if (s === 0 || s === 8) tone(midi(c.root), step * 6, 'sawtooth', 0.22, null, t, mus({ cutoff: 300 }));
+      if (s % 4 === 2) noise(0.03, 0.04, 7000, t, mus({ hp: true }));
+      if (s in this.arpAt) tone(midi(c.tones[this.arpAt[s]] + 12), step * 1.5, 'triangle', 0.06, null, t, echo({ cutoff: 2000 }));
+      return;
+    }
+    // Drums.
+    if (s === 0 && (bar === 0 || bar === 8)) noise(1.1, 0.14, 5000, t, mus({ hp: true })); // crash
+    if (s % 4 === 0 && !(fill && s >= 12)) tone(130, 0.17, 'sine', 0.85, 38, t, mus());
+    if (fill) {
+      // Snare roll that rises into the next section.
+      if (s < 12 ? s % 2 === 0 : true) {
+        const g = 0.12 + (s - 8) * 0.025;
+        noise(0.07, g, 1800, t, mus({ hp: true })); tone(200, 0.05, 'triangle', g * 0.6, 130, t, mus());
+      }
+    } else if (s === 4 || s === 12) {
+      noise(0.13, 0.3, 1700, t, mus({ hp: true })); tone(190, 0.09, 'triangle', 0.22, 110, t, mus());
+    }
+    if (s % 4 === 2) noise(0.07, 0.1, 6500, t, mus({ hp: true }));              // open hat
+    else if (tense || B || s % 2 === 1) noise(0.02, 0.05, 8000, t, mus({ hp: true })); // closed hat
+    // Bass: rests on the kick, pumps between.
+    const b = this.bass[s];
+    if (b >= 0) tone(midi(c.root + b), step * 0.85, 'sawtooth', 0.27, null, t, mus({ cutoff: tense ? 1100 : B ? 720 : 520 }));
+    // Arpeggio: syncopated in A, running sixteenths in B.
+    if (B) {
+      tone(midi(c.tones[[0, 1, 2, 3, 2, 1][s % 6]] + 12), step * 0.7, 'square', 0.03, null, t, echo({ cutoff: 2600 }));
+    } else if (s in this.arpAt) {
+      tone(midi(c.tones[this.arpAt[s]] + 12), step * 1.6, 'square', 0.055, null, t, echo({ cutoff: 2200 }));
+    }
+    // Chord stab on the "and" of two in A.
+    if (!B && s === 6) for (const n of c.tones) tone(midi(n + 12), step * 1.5, 'sawtooth', 0.03, null, t, mus({ cutoff: 1800 }));
+    // Lead hook.
+    const line = this.lead[bar];
+    if (line) {
+      for (const [at, n, len] of line) {
+        if (at !== s) continue;
+        for (const det of [-7, 7]) {
+          tone(midi(n) * Math.pow(2, det / 1200), step * len * 0.95, 'sawtooth', 0.05, null, t, mus({ cutoff: 2400, attack: 0.015 }));
+        }
+        tone(midi(n), step * len * 0.6, 'square', 0.025, null, t, echo({ cutoff: 1800 }));
+      }
+    }
+    // Low health: an urgent pulse on top.
+    if (tense && s % 2 === 0) tone(midi(c.root + 36), step * 0.5, 'square', 0.035, null, t, mus({ cutoff: 3000 }));
+  },
+};
 
 export const music = {
   mode: 'menu',
+  track: LOBBY,
   timer: null,
   step: 0,
   next: 0,
@@ -210,37 +349,17 @@ export const music = {
     if (!ctx || ctx.state !== 'running') return;
     if (this.next < ctx.currentTime) this.next = ctx.currentTime + 0.05; // the tab was asleep
     while (this.next < ctx.currentTime + 0.25) {
-      this.play(this.step, this.next);
-      this.step = (this.step + 1) % 64;
-      this.next += STEP;
-    }
-  },
-  play(step, t) {
-    const mode = this.mode;
-    if (mode === 'off' || vol.music <= 0) return;
-    const bar = BARS[(step >> 4) % 4], s = step % 16;
-    const fight = mode !== 'menu', tense = mode === 'tense';
-    const M = { abs: true, out: musicBus };
-    // Pad: one soft chord per bar, two detuned voices per note.
-    if (s === 0) {
-      for (const n of bar.tones.slice(0, 3)) {
-        for (const det of [-5, 5]) {
-          tone(midi(n) * Math.pow(2, det / 1200), STEP * 16, 'sawtooth', fight ? 0.03 : 0.055, null, t,
-            { ...M, cutoff: fight ? 700 : 900, attack: 0.5 });
-        }
+      // Change track on a beat, and start the new one from its first bar.
+      const want = this.mode === 'menu' ? LOBBY : BATTLE;
+      if (want !== this.track && this.step % 4 === 0) {
+        this.track = want; this.step = 0;
+        if (delay) delay.delayTime.setValueAtTime(60 / want.bpm * 0.75, this.next);
       }
-    }
-    if (fight) {
-      if (s % 4 === 0) tone(120, 0.16, 'sine', 0.8, 38, t, M);
-      if (s === 4 || s === 12) { noise(0.12, 0.3, 1900, t, { ...M, hp: true }); tone(190, 0.08, 'triangle', 0.2, 120, t, M); }
-      if (s % 2 === 1 || tense) noise(0.025, s % 4 === 3 ? 0.11 : 0.06, 7000, t, { ...M, hp: true });
-      const b = BASS[s];
-      if (b >= 0) tone(midi(bar.root + b), STEP * 0.9, 'sawtooth', 0.26, null, t, { ...M, cutoff: tense ? 900 : 520 });
-      tone(midi(bar.tones[ARP[s]] + (tense ? 12 : 0)), STEP * 0.8, 'square', 0.05, null, t, { abs: true, out: delay, cutoff: 2400 });
-    } else if (s % 4 === 0) {
-      // Menu lead: slow, echoing notes from the chord.
-      tone(midi(bar.tones[[0, 2, 3, 1][s / 4]] + 12), STEP * 3, 'triangle', 0.09, null, t, { abs: true, out: delay, cutoff: 3000 });
-      if (s === 0) tone(midi(bar.root), STEP * 14, 'sine', 0.28, null, t, M);
+      const tr = this.track, step = 60 / tr.bpm / 4;
+      const s = this.step % 16;
+      if (vol.music > 0) tr.play(this.step >> 4, s, this.next + (s % 2 ? tr.swing * step : 0), step, this.mode);
+      this.step = (this.step + 1) % (tr.bars * 16);
+      this.next += step;
     }
   },
 };
