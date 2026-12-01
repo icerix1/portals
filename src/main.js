@@ -563,6 +563,7 @@ const FOE_LOOKS = [
   { name: 'Pompom', fur: '#b48cff', accent: '#7de3ff' },
   { name: 'Nugget', fur: '#f2a53a', accent: '#ff6a5a' },
   { name: 'Biscuit', fur: '#d9c9a8', accent: '#5ad1ff' },
+  { name: 'Pickle', fur: '#3fbfa8', accent: '#ffe14b' },
 ];
 const foes = [bot];
 let rivals = [bot];
@@ -1138,7 +1139,7 @@ function startMatch() {
   txt('n-you', save.name);
   const styles = Object.keys(STYLES);
   game.botStyle = save.style === 'random' ? styles[Math.floor(Math.random() * styles.length)] : save.style;
-  $('diff-tag').textContent = game.online ? 'online' : game.mode === 'ffa' ? `${save.fighters} fighters` : `${STYLES[game.botStyle].name} · ${save.difficulty}`;
+  $('diff-tag').textContent = game.online ? 'online' : game.mode === 'ffa' ? `${save.fighters - 1} bots` : `${STYLES[game.botStyle].name} · ${save.difficulty}`;
   txt('n-bot', 'Bot');
   // Online, each rival takes a seat: another player, or one of the host's bots.
   const others = game.online ? game.seats.filter((st) => st.id !== net.id) : [];
@@ -1423,7 +1424,7 @@ document.addEventListener('pointerlockchange', () => {
 
 // ---------- Menu ----------
 const OPTION_VALUES = {
-  difficulty: Object.keys(DIFFICULTY), style: ['random', ...Object.keys(STYLES)], target: [3, 5, 7], fighters: [2, 4, 6, 8], mode: ['bots', 'online'], events: [true, false], invertY: [true, false],
+  difficulty: Object.keys(DIFFICULTY), style: ['random', ...Object.keys(STYLES)], target: [3, 5, 7], fighters: [2, 4, 6, 8, 9], mode: ['bots', 'online'], events: [true, false], invertY: [true, false],
   quality: Object.keys(QUALITY), assist: [true, false], vibrate: [true, false],
 };
 function refreshProfile() {
@@ -1431,7 +1432,7 @@ function refreshProfile() {
   $('plate-name').textContent = save.name;
   $('prof-rec').textContent = `${save.wins} W · ${save.losses} L`;
   $('play-sub').textContent = save.mode === 'online' ? (!net.connected ? 'Creates a room to share' : net.host ? 'Starts the match for everyone' : 'Waiting for the host')
-    : save.fighters > 2 ? `Free-for-all · ${save.fighters} fighters · first to ${save.target * 3}`
+    : save.fighters > 2 ? `Free-for-all · you and ${save.fighters - 1} bots · first to ${save.target * 3}`
       : save.tutorial ? `Portal Duel · ${save.difficulty} · first to ${save.target}` : 'Starts with a short practice';
   renderCareer();
 }
@@ -2763,7 +2764,7 @@ function onlineStatus(text, bad = false) {
   el.classList.toggle('bad', bad);
 }
 function roomStatus() {
-  const n = room.ids.length, seats = Math.max(save.fighters, n);
+  const n = room.ids.length, seats = Math.max(Math.min(8, save.fighters), n); // a room holds eight
   const who = `${n} ${n === 1 ? 'player' : 'players'}${seats > n ? ` + ${seats - n} ${seats - n === 1 ? 'bot' : 'bots'}` : ''}`;
   onlineStatus(net.host ? `Room ${net.code} · ${who} · share the code, then press Play` : `Room ${net.code} · ${n} ${n === 1 ? 'player' : 'players'} · waiting for the host to start`);
   refreshProfile();

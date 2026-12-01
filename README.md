@@ -268,8 +268,8 @@ Both tracks are public domain (CC0) from OpenGameArt.org, re-encoded and level-m
 
 The lobby has two mode cards; the chosen one is marked **Selected** and Play follows it.
 
-- **Bots**: with *Fighters* set to 2 it is the classic portal duel in rounds against one bot. With 4, 6 or 8 it is a **free-for-all**: everyone against everyone, the fallen come back after three seconds, and the first to the kill target (9, 15 or 21) wins.
-- **Online**: up to 8 players in a room, always as a free-for-all. Empty seats, up to the *Fighters* setting, are filled with bots.
+- **Bots**: with *Bots* set to 1 it is the classic portal duel in rounds. With 3, 5, 7 or 8 bots it is a **free-for-all**: everyone against everyone, the fallen come back after three seconds, and the first to the kill target (9, 15 or 21) wins.
+- **Online**: up to 8 players in a room, always as a free-for-all. A room holds eight fighters; empty seats, up to the *Bots* setting, are filled with bots.
 
 Eight fighters stay affordable because the extra bots use a lighter mesh (about a fifth of the triangles), share one height map, take turns at path-finding and fight without portals.
 
