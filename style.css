@@ -472,8 +472,6 @@ body.touch #replay .tag-box { left: max(14px, env(safe-area-inset-left)); font-s
 .tbtn:active { background: rgba(236, 232, 225, 0.3); }
 #b-fire { width: 84px; height: 84px; font-size: 16px; right: max(18px, env(safe-area-inset-right)); bottom: 62px; border-color: var(--bot); }
 #b-jump { right: calc(max(18px, env(safe-area-inset-right)) + 96px); bottom: 18px; }
-#b-p0 { right: calc(max(18px, env(safe-area-inset-right)) + 102px); bottom: 84px; border-color: var(--p0); }
-#b-p1 { right: calc(max(18px, env(safe-area-inset-right)) + 70px); bottom: 146px; border-color: var(--p1); }
 #b-reload { right: max(18px, env(safe-area-inset-right)); bottom: 158px; width: 46px; height: 46px; font-size: 10px; }
 #b-pause { right: max(8px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); width: 40px; height: 40px; }
 
@@ -501,3 +499,56 @@ body.touch #stance .st { min-width: 66px; padding: 3px 8px; }
 body.touch #stance .st b { font-size: 12px; }
 body.touch #stance .st i { font-size: 8px; }
 body.touch #stance .st { border: 1px solid var(--faint); border-bottom-width: 3px; }
+
+/* ---------- Career, abilities, tutorial, damage numbers, single portal button ---------- */
+.pane .stats { margin-bottom: 0; }
+.pane .stats b { font-size: 24px; white-space: nowrap; }
+.link { font: inherit; color: var(--acc); text-decoration: underline; text-underline-offset: 3px; }
+#install { padding: 7px 16px; }
+
+#dmg-layer { position: absolute; inset: 0; overflow: hidden; }
+.dmg {
+  position: absolute; transform: translate(-50%, -50%); font: italic 800 26px var(--head); color: var(--ink);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), 0 0 8px rgba(0, 0, 0, 0.6); animation: dmg-up 0.75s ease-out forwards;
+}
+.dmg.big { font-size: 40px; color: var(--acc); }
+@keyframes dmg-up { from { opacity: 1; margin-top: 0; transform: translate(-50%, -50%) scale(1.4); } to { opacity: 0; margin-top: -70px; transform: translate(-50%, -50%) scale(1); } }
+
+#ability {
+  position: absolute; left: 22px; bottom: 150px; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px;
+  background: var(--panel); border-left: 3px solid var(--acc);
+}
+#ability div { display: grid; }
+#ability b { font-weight: 700; font-size: 17px; letter-spacing: 0.1em; text-transform: uppercase; }
+#ability em { font: 500 11px var(--body); font-style: normal; color: var(--mute); }
+#ab-uses { font-size: 12px; letter-spacing: 3px; color: var(--acc); }
+
+#tut {
+  position: absolute; left: 50%; top: 104px; transform: translateX(-50%); width: min(460px, 86vw); display: grid; gap: 3px;
+  padding: 10px 16px 12px; text-align: center; background: var(--panel); border: 1px solid var(--acc); border-top-width: 4px;
+}
+#tut .cap b { margin-left: 6px; color: var(--acc); }
+#tut > b { font: italic 800 30px/1 var(--head); letter-spacing: 0.04em; text-transform: uppercase; }
+#tut em { font: 500 14px/1.4 var(--body); font-style: normal; color: var(--ink); }
+#tut .skip { margin-top: 4px; font-weight: 600; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); }
+
+/* phone */
+#b-portal { right: calc(max(18px, env(safe-area-inset-right)) + 98px); bottom: 96px; width: 62px; height: 62px; border-color: var(--p0); font-size: 11px; }
+#b-portal i { position: absolute; top: -5px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--p0); background: var(--bg); font-style: normal; }
+#b-portal i:first-child { left: 6px; }
+#b-portal i:last-child { right: 6px; border-color: var(--p1); }
+#b-portal.a i:first-child { background: var(--p0); }
+#b-portal.b i:last-child { background: var(--p1); }
+#b-portal.hold { border-color: var(--p1); background: rgba(125, 255, 75, 0.2); }
+#b-skill { right: calc(max(18px, env(safe-area-inset-right)) + 58px); bottom: 166px; border-color: var(--acc); }
+#b-skill.off { opacity: 0.3; border-color: var(--faint); }
+body.touch #ability { left: 50%; bottom: 56px; transform: translateX(-50%); padding: 3px 10px; }
+body.touch #ability b { font-size: 12px; }
+body.touch #ability em { display: none; }
+body.touch #tut { top: 58px; padding: 6px 12px 8px; width: min(380px, 70vw); pointer-events: none; }
+body.touch #tut > b { font-size: 20px; }
+body.touch #tut em { font-size: 12px; }
+body.touch .dmg { font-size: 20px; }
+body.touch .dmg.big { font-size: 30px; }
+body.touch .pane .stats b { font-size: 17px; }
+body.touch .tab { padding: 0 8px; font-size: 13px; }

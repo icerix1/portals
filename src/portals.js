@@ -315,8 +315,18 @@ export class PortalRenderer {
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this._m);
     const camPos = this._v.setFromMatrixPosition(camera.matrixWorld);
-    let todo = LINKED.filter((p) =>
-      camPos.clone().sub(p.center).dot(p.normal) > 0 && this.frustum.intersectsObject(p.mesh));
+    // A portal view is a whole extra render of the arena, so they are rationed:
+    // none for portals too far to make out, and the ones at a distance are
+    // refreshed every other frame.
+    this.tick = (this.tick || 0) + 1;
+    for (const p of ALL_PORTALS) p.age = (p.age || 0) + 1;
+    let todo = LINKED.filter((p) => {
+      if (camPos.clone().sub(p.center).dot(p.normal) <= 0 || !this.frustum.intersectsObject(p.mesh)) return false;
+      const d2 = p.center.distanceToSquared(camPos);
+      if (d2 > 70 * 70) return false;
+      if (d2 > 24 * 24 && p.age <= 1 && (this.tick + p.index) % 2) { p.uniforms.uLinked.value = 1; return false; }
+      return true;
+    });
     if (!todo.length) return;
     if (todo.length > this.maxViews) {
       // Too many for this device: the farthest ones fall back to the swirl.
@@ -340,6 +350,7 @@ export class PortalRenderer {
       renderer.clear();
       renderer.render(scene, vcam);
       p.uniforms.uLinked.value = 1;
+      p.age = 0;
     }
     renderer.clippingPlanes = [];
     renderer.setRenderTarget(null);

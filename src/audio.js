@@ -56,7 +56,7 @@ function tone(freq, dur, type = 'sine', gain = 0.5, slideTo = null, at = 0, o = 
     f.type = 'lowpass'; f.frequency.value = o.cutoff; f.Q.value = 4;
     osc.connect(f); node = f;
   }
-  node.connect(g).connect(o.out || sfxBus);
+  node.connect(g).connect(o.out || route || sfxBus);
   osc.start(t);
   osc.stop(t + dur + 0.03);
 }
@@ -78,11 +78,37 @@ function noise(dur, gain = 0.5, cutoff = 2000, at = 0, o = {}) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  src.connect(f).connect(g).connect(o.out || sfxBus);
+  src.connect(f).connect(g).connect(o.out || route || sfxBus);
   src.start(t, Math.random() * 0.5);
   src.stop(t + dur + 0.03);
 }
 const HP = { hp: true };
+
+// ---------- Positional sound ----------
+// Sounds played through sfxAt get quieter with distance and pan left or right
+// depending on where they are relative to the listener.
+let route = null;
+const ear = { x: 0, y: 0, z: 0, yaw: 0 };
+export function setListener(x, y, z, yaw) { ear.x = x; ear.y = y; ear.z = z; ear.yaw = yaw; }
+export function sfxAt(name, pos, ...args) {
+  if (!ctx || !sfx[name]) return;
+  const dx = pos.x - ear.x, dy = pos.y - ear.y, dz = pos.z - ear.z;
+  const d = Math.hypot(dx, dy, dz);
+  const g = ctx.createGain();
+  g.gain.value = Math.min(1, 1 / (1 + Math.pow(d / 10, 1.5)));
+  let last = g;
+  if (ctx.createStereoPanner) {
+    const p = ctx.createStereoPanner();
+    // the listener's right is (cos yaw, -sin yaw) on the ground plane
+    p.pan.value = d > 0.6 ? Math.max(-0.92, Math.min(0.92, (dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / d)) : 0;
+    g.connect(p);
+    last = p;
+  }
+  last.connect(sfxBus);
+  route = g;
+  try { sfx[name](...args); } finally { route = null; }
+  setTimeout(() => last.disconnect(), 3000);
+}
 
 export const sfx = {
   // weapons
@@ -108,6 +134,14 @@ export const sfx = {
   step() { noise(0.045, 0.16, 520 + Math.random() * 180); },
   jump() { noise(0.08, 0.16, 900); tone(160, 0.09, 'sine', 0.12, 240); },
   land() { noise(0.1, 0.3, 380); tone(80, 0.1, 'sine', 0.25, 50); },
+  botStep() { noise(0.05, 0.3, 420 + Math.random() * 160); },
+  casing() { tone(2600 + Math.random() * 900, 0.03, 'triangle', 0.05); },
+  // abilities
+  dash() { noise(0.18, 0.45, 2400, 0, HP); tone(300, 0.16, 'sawtooth', 0.2, 900); },
+  shockwave() { noise(0.4, 0.8, 500); tone(160, 0.4, 'sine', 0.6, 40); },
+  cloak() { tone(1200, 0.4, 'sine', 0.2, 300); },
+  recall() { tone(300, 0.3, 'triangle', 0.3, 1200); tone(1200, 0.2, 'triangle', 0.2, 300, 0.15); },
+  skill() { [523, 698, 880].forEach((f, i) => tone(f, 0.1, 'square', 0.2, null, i * 0.07)); },
   // portals
   portal(i) { tone(i ? 520 : 330, 0.3, 'sine', 0.4, i ? 1040 : 660); },
   portalFail() { tone(160, 0.15, 'sawtooth', 0.25, 90); },

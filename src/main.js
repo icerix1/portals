@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { initWorld, loadArena, updateWorld, setAtmosphere, setShift, moverOffset, arena, lights, ARENA_COUNT, boxes, rayBoxes, pointInBoxes, ARENA } from './world.js';
+import { initWorld, loadArena, updateWorld, setAtmosphere, setWorldQuality, setShift, moverOffset, arena, lights, ARENA_COUNT, boxes, rayBoxes, pointInBoxes, ARENA } from './world.js';
 import { PortalPair, PortalRenderer, LINKED, ALL_PORTALS, tracePortals, PW, PH, PLAYER_COLORS, BOT_COLORS } from './portals.js';
 import { Bot, DIFFICULTY, STYLES, rayFighter, BODY_Y } from './bot.js';
-import { makeFighter, paintFighter, animateFighter, holdWeapon } from './fighter.js';
-import { WEAPONS, MELEE, weaponIndex, buildWeapon, buildFists, newInventory } from './weapons.js';
+import { makeFighter, makePaws, paintFighter, animateFighter, holdWeapon } from './fighter.js';
+import { WEAPONS, MELEE, weaponIndex, buildWeapon, newInventory } from './weapons.js';
 import { HX, HY, moveAxis, depenetrate, jetpack } from './physics.js';
-import { initAudio, setVolume, sfx, music } from './audio.js';
+import { initAudio, setVolume, setListener, sfx, sfxAt, music } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -18,42 +18,78 @@ const save = {
   difficulty: 'normal', style: 'random', target: 5, events: true, invertY: false,
   sens: 1, fov: 78, music: 0.5, sfx: 0.8,
   name: 'Player', suit: '#3a6bd8', glow: '#7de3ff', wins: 0, losses: 0,
+  quality: 'auto', assist: true, vibrate: true, tutorial: false, career: null,
 };
+const newCareer = () => ({ matches: 0, rounds: 0, roundsWon: 0, shots: 0, hits: 0, dealt: 0, taken: 0, portals: 0, trips: 0, portalKills: 0, time: 0, streak: 0, bestStreak: 0, kills: {} });
 try { Object.assign(save, JSON.parse(localStorage.getItem('breach-save')) || {}); } catch { /* storage unavailable */ }
+save.career = Object.assign(newCareer(), save.career || {});
 function persist() {
   try { localStorage.setItem('breach-save', JSON.stringify(save)); } catch { /* storage unavailable */ }
 }
 
 // ---------- Render ----------
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 document.body.classList.toggle('touch', isTouch);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 1.5));
+// Graphics quality: how sharp the picture and the portal views are, how many
+// portal views are drawn at once, shadows, material cost and effect density.
+const QUALITY = {
+  low: { ratio: 1, portal: 0.5, views: 2, shadows: false, cheap: true, fx: 0.5 },
+  medium: { ratio: 1.25, portal: 0.75, views: 3, shadows: false, cheap: false, fx: 1 },
+  high: { ratio: 1.75, portal: 1, views: 4, shadows: true, cheap: false, fx: 1 },
+};
+if (!QUALITY[save.quality]) save.quality = isTouch ? 'low' : 'high';
+let Q = QUALITY[save.quality];
+// Antialiasing is fixed when the renderer is made, so it follows the quality saved at load.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: save.quality !== 'low', powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.ratio));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 // Shadows on computers only. The map is refreshed once per frame (see step),
 // not once per portal view.
-renderer.shadowMap.enabled = !isTouch;
+renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(save.fov, 1, 0.02, 250);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-initWorld(scene, { low: isTouch });
+initWorld(scene, { low: Q.cheap });
+setWorldQuality(Q.cheap, Q.shadows);
 loadArena(0);
 const myPortals = new PortalPair(scene, PLAYER_COLORS);
 const botPortals = new PortalPair(scene, BOT_COLORS);
 const portalRenderer = new PortalRenderer();
-portalRenderer.maxViews = isTouch ? 2 : 4;
+portalRenderer.maxViews = Q.views;
 
+// Automatic resolution: if frames come in slow the picture is drawn a little
+// smaller (and stretched), and it sharpens again when there is time to spare.
+const perf = { acc: 0, n: 0, scale: 1, settle: 3 };
+function adaptResolution(rawDt) {
+  if (document.hidden || rawDt > 0.5) return;
+  if (perf.settle > 0) { perf.settle -= rawDt; return; } // loading hitches do not count
+  perf.acc += rawDt; perf.n++;
+  if (perf.n < 40) return;
+  const avg = perf.acc / perf.n;
+  perf.acc = 0; perf.n = 0;
+  let next = perf.scale;
+  if (avg > 1 / 45) next = Math.max(0.5, perf.scale - 0.12);
+  else if (avg < 1 / 57) next = Math.min(1, perf.scale + 0.05);
+  // Already as small as it gets and still slow: draw fewer portal views.
+  if (next === perf.scale) {
+    if (perf.scale <= 0.5 && avg > 1 / 32 && portalRenderer.maxViews > 1) portalRenderer.maxViews--;
+    return;
+  }
+  perf.scale = next;
+  perf.settle = 0.5;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.ratio) * perf.scale);
+  resize();
+}
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   const s = renderer.getDrawingBufferSize(new THREE.Vector2());
-  // Portal views render at lower resolution on phones.
-  const k = isTouch ? 0.6 : 1;
+  const k = Q.portal;
   portalRenderer.resize(Math.round(s.x * k), Math.round(s.y * k), s.x, s.y);
 }
 window.addEventListener('resize', resize);
@@ -65,7 +101,7 @@ const player = {
   pos: new THREE.Vector3(), vel: new THREE.Vector3(),
   yaw: 0, pitch: 0, roll: 0, onGround: false, hp: 100, inPortal: null, stride: 0, airT: 0,
   fx: { quad: 0, haste: 0, shield: 0 }, // power-ups: seconds left, or shield points
-  jet: { fuel: 1, rest: 0 }, jetSnd: 0, punchT: 0, punchCd: 0, punchHand: 0,
+  jet: { fuel: 1, rest: 0 }, jetSnd: 0, punchT: 0, punchCd: 0, punchHand: 0, dashT: 0,
 };
 // Only the sidearm at the start of a round; the rest come from the pads.
 const freshAmmo = () => { const { ammo, reserve, owned } = newInventory(); return { ammo, reserve, owned }; };
@@ -76,11 +112,12 @@ const game = {
   weapon: 0, ...freshAmmo(), fireCd: 0, swapT: 0, pumpT: 0,
   firing: false, triggerHeld: false, nextPortal: 0, portalCd: 0, kick: 0,
   hurt: 0, hurtFrom: null, annT: 0, beat: 0, tab: 'play', botStyle: 'trickster', sudden: false, fists: false,
+  ability: null, abilityCd: 0, shake: 0, assistSlow: 1, tutorial: false,
 };
 const newStats = () => ({ shots: 0, hits: 0, dealt: 0, taken: 0, portals: 0, trips: 0, time: 0 });
 let stats = newStats();
 // Things the current event changes; the bot reads it too.
-const env = { gravity: 22, invert: false, sight: 80, aimMul: 1, ice: false, lava: false };
+const env = { gravity: 22, invert: false, sight: 80, aimMul: 1, ice: false, lava: false, cloak: 0 };
 
 // The player's body: shown in the lobby, through portals and in the replay.
 const avatar = makeFighter(save.suit, save.glow);
@@ -91,8 +128,7 @@ const castShadows = (o) => o.traverse((n) => { if (n.isMesh) n.castShadow = true
 castShadows(avatar);
 function paintAvatar() {
   paintFighter(avatar, save.suit, save.glow);
-  fists.material.color.set(save.glow);
-  fists.arm.color.set(save.suit);
+  fists.paint(save.suit, save.glow);
 }
 
 // First-person weapons: one model per weapon, only the one in hand is shown.
@@ -105,7 +141,7 @@ const views = WEAPONS.map((w) => {
 });
 camera.add(gun);
 // The fists live in the same group as the guns, so they share its sway.
-const fists = buildFists(save.glow, save.suit);
+const fists = makePaws(save.suit, save.glow);
 fists.group.visible = false;
 gun.add(fists.group);
 const muzzle = new THREE.PointLight(0xffffff, 0, 12, 2);
@@ -132,6 +168,7 @@ const _col = new THREE.Color();
 function burst(pos, color, n, speed = 5) {
   if (rec.on) rec.fx.push({ t: game.time, k: 'b', pos: pos.clone(), color, n, speed });
   _col.set(color);
+  n = Math.ceil(n * Q.fx);
   for (let i = 0; i < n; i++) {
     const p = parts[pNext]; pNext = (pNext + 1) % PMAX;
     p.life = 0.3 + Math.random() * 0.5;
@@ -187,6 +224,14 @@ const POWERS = {
   haste: { name: 'Haste', short: 'Haste', color: 0xffe14b, time: 12 },
   shield: { name: 'Shield', short: 'Shield', color: 0x6bc8ff, time: 0 },
 };
+// Abilities are found on pads like the weapons. One is carried at a time,
+// with two uses.
+const ABILITIES = {
+  dash: { name: 'Dash', color: 0xffffff, hint: 'A burst of speed' },
+  shockwave: { name: 'Shockwave', color: 0xff9a3d, hint: 'Blasts the bot away' },
+  cloak: { name: 'Cloak', color: 0x9aa7ff, hint: 'The bot loses you' },
+  recall: { name: 'Recall', color: 0x7dffd8, hint: 'Back to where you were' },
+};
 const padGroup = new THREE.Group();
 padGroup.visible = false;
 scene.add(padGroup);
@@ -196,7 +241,8 @@ function buildPads() {
   while (padGroup.children.length) padGroup.remove(padGroup.children[0]);
   pads = arena.pads.map((def) => {
     const kind = def.kind;
-    const color = new THREE.Color(kind === 'health' ? HEALTH_COLOR : kind === 'power' ? 0xffffff : WEAPONS[weaponIndex(kind)].color);
+    const random = kind === 'power' || kind === 'ability'; // contents change every time
+    const color = new THREE.Color(kind === 'health' ? HEALTH_COLOR : random ? 0xffffff : WEAPONS[weaponIndex(kind)].color);
     const holder = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.95, 0.08, 20), new THREE.MeshLambertMaterial({ color: 0x1b1f2a }));
     base.position.y = 0.04;
@@ -209,8 +255,8 @@ function buildPads() {
       item = new THREE.Group();
       const m = new THREE.MeshBasicMaterial({ color });
       item.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.16), m), new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), m));
-    } else if (kind === 'power') {
-      item = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 0), new THREE.MeshBasicMaterial({ color }));
+    } else if (random) {
+      item = new THREE.Mesh(kind === 'power' ? new THREE.IcosahedronGeometry(0.36, 0) : new THREE.TetrahedronGeometry(0.46, 0), new THREE.MeshBasicMaterial({ color }));
     } else {
       item = buildWeapon(kind);
       item.scale.setScalar(1.7);
@@ -220,7 +266,7 @@ function buildPads() {
     holder.position.fromArray(def.p);
     padGroup.add(holder);
     // Power-ups take a while to appear; everything else starts ready.
-    return { def, kind, color, ringMat, item, holder, wait: kind === 'power' ? 12 : 0, power: null, ready: false, x: def.p[0], y: def.p[1], z: def.p[2] };
+    return { def, kind, color, ringMat, item, holder, wait: kind === 'power' ? 12 : kind === 'ability' ? 7 : 0, power: null, ready: false, x: def.p[0], y: def.p[1], z: def.p[2] };
   });
 }
 const _po = new THREE.Vector3();
@@ -235,8 +281,16 @@ function takePad(p, isBot) {
   if (p.kind === 'health') {
     if (body.hp >= 100) return false;
     body.hp = Math.min(100, body.hp + 40);
-    if (!isBot) { feed('<b>+40</b> health'); sfx.pickup(); }
+    if (!isBot) { feed('<b>+40</b> health'); sfx.pickup(); buzz(12); }
     p.wait = 20;
+    return true;
+  }
+  if (p.kind === 'ability') {
+    const def = ABILITIES[p.power];
+    (isBot ? bot : game).ability = { id: p.power, charges: 2 };
+    feed(`${who} found <b>${def.name}</b>`, 'evt');
+    if (isBot) sfxAt('skill', bot.pos); else { sfx.skill(); buzz(15); }
+    p.wait = 25; p.power = null;
     return true;
   }
   if (p.kind === 'power') {
@@ -258,7 +312,7 @@ function takePad(p, isBot) {
     inv.reserve[i] = Math.min(w.give * 2, inv.reserve[i] + w.give);
     if (!isBot) feed(`<b>${w.name}</b> ammo`);
   } else return false;
-  if (!isBot) sfx.weaponPickup();
+  if (!isBot) { sfx.weaponPickup(); buzz(12); } else sfxAt('weaponPickup', bot.pos);
   p.wait = 14;
   return true;
 }
@@ -272,10 +326,10 @@ function updatePads(dt) {
     }
     if (p.wait > 0) p.wait -= dt;
     p.ready = p.wait <= 0;
-    if (p.ready && p.kind === 'power' && !p.power) {
-      const keys3 = Object.keys(POWERS);
+    if (p.ready && (p.kind === 'power' || p.kind === 'ability') && !p.power) {
+      const set = p.kind === 'power' ? POWERS : ABILITIES, keys3 = Object.keys(set);
       p.power = keys3[Math.floor(Math.random() * keys3.length)];
-      p.color.set(POWERS[p.power].color);
+      p.color.set(set[p.power].color);
       p.item.material.color.copy(p.color);
     }
     p.item.visible = p.ready;
@@ -292,7 +346,7 @@ function updatePads(dt) {
 
 // ---------- Bot ----------
 function hurtPlayer(n, from, weaponName = 'Pulse rifle') {
-  if (game.state !== 'playing' || game.phase !== 'fight') return;
+  if (game.state !== 'playing' || game.phase !== 'fight' || game.tutorial) return;
   if (player.fx.shield > 0) {
     // The shield soaks damage first.
     const soak = Math.min(player.fx.shield, n);
@@ -302,6 +356,8 @@ function hurtPlayer(n, from, weaponName = 'Pulse rifle') {
   stats.taken += n;
   game.hurt = 1;
   game.hurtFrom = from.clone();
+  game.shake = Math.max(game.shake, 0.3);
+  buzz(35);
   sfx.hurt();
   if (player.hp <= 0) endRound(false, false, weaponName);
 }
@@ -309,6 +365,7 @@ function hurtPlayer(n, from, weaponName = 'Pulse rifle') {
 function hurtBot(n, weaponName, via = false) {
   if (game.phase !== 'fight' || !bot.alive) return false;
   stats.dealt += Math.min(n, Math.max(0, bot.hp));
+  dmgNumber(bot.pos, n);
   const killed = bot.damage(n);
   if (killed) endRound(true, via, weaponName);
   return killed;
@@ -318,9 +375,10 @@ const bot = new Bot({
   scene, player, pair: botPortals, env, burst,
   pads: () => pads,
   grenade: (o, d) => launchGrenade(o, d, 'bot'),
+  shockwave: (pos, fromBot) => shockwave(pos, fromBot),
   trace: (o, d) => tracePortals(o, d, 200, playerHit),
   tracer: (a, b, color) => addTracer(a, b, color, 0.14),
-  canAct: () => game.state === 'playing' && game.phase === 'fight',
+  canAct: () => game.state === 'playing' && game.phase === 'fight' && !game.tutorial,
   beforePortals() { if (player.inPortal && player.inPortal.pair === botPortals) ejectPlayer(); },
   damagePlayer: hurtPlayer,
 });
@@ -329,6 +387,24 @@ castShadows(bot.mesh);
 const botHit = (o, d, t) => (bot.alive ? rayFighter(o, d, t, bot.pos) : null);
 
 // ---------- HUD ----------
+// Vibration on phones that support it.
+function buzz(pattern) {
+  if (isTouch && save.vibrate && navigator.vibrate) { try { navigator.vibrate(pattern); } catch { /* unsupported */ } }
+}
+// A number that pops out of whatever was hit and floats up.
+const _proj = new THREE.Vector3();
+function dmgNumber(pos, amount) {
+  if (amount < 1) return;
+  _proj.set(pos.x + (Math.random() - 0.5) * 0.5, pos.y + 0.6, pos.z + (Math.random() - 0.5) * 0.5).project(camera);
+  if (_proj.z > 1 || Math.abs(_proj.x) > 1.1 || Math.abs(_proj.y) > 1.1) return;
+  const el = document.createElement('div');
+  el.className = `dmg${amount >= 40 ? ' big' : ''}`;
+  el.textContent = Math.round(amount);
+  el.style.left = `${(_proj.x * 0.5 + 0.5) * 100}%`;
+  el.style.top = `${(-_proj.y * 0.5 + 0.5) * 100}%`;
+  $('dmg-layer').appendChild(el);
+  setTimeout(() => el.remove(), 750);
+}
 function announce(text, sub = '', dur = 1.6) {
   const el = $('announce');
   $('ann-main').textContent = text;
@@ -363,21 +439,36 @@ function pips(el, n) {
   el.dataset.n = key;
 }
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+// The HUD is refreshed every frame, but the page is only touched when a value
+// actually changes.
+const hudCache = new Map();
+function txt(id, v) {
+  if (hudCache.get(id) === v) return;
+  hudCache.set(id, v);
+  $(id).textContent = v;
+}
+function wid(id, v) {
+  const k = `${id}/w`;
+  if (hudCache.get(k) === v) return;
+  hudCache.set(k, v);
+  $(id).style.width = v;
+}
+let hudFrame = 0;
 function updateHud() {
   const hp = Math.max(0, Math.ceil(player.hp));
-  $('hp-num').textContent = hp;
+  txt('hp-num', hp);
   $('vitals').classList.toggle('low', hp <= 30);
   const segs = $('hp-segs').children;
   for (let i = 0; i < segs.length; i++) segs[i].classList.toggle('on', hp > i * 10);
   const w = WEAPONS[game.weapon];
-  $('weapon').textContent = game.fists ? MELEE.name : w.name;
+  txt('weapon', game.fists ? MELEE.name : w.name);
   const res = game.reserve[game.weapon];
-  $('ammo').textContent = game.fists ? '–' : game.ammo[game.weapon];
+  txt('ammo', game.fists ? '–' : game.ammo[game.weapon]);
   $('ammo').classList.toggle('dry', !game.fists && game.ammo[game.weapon] === 0);
-  $('reserve').textContent = game.fists || res === Infinity ? '∞' : res;
+  txt('reserve', game.fists || res === Infinity ? '∞' : res);
   $('st-gun').classList.toggle('on', !game.fists);
   $('st-fist').classList.toggle('on', game.fists);
-  $('st-gun-name').textContent = w.name;
+  txt('st-gun-name', w.name);
   for (let i = 0; i < WEAPONS.length; i++) {
     const el = $(`slot${i}`);
     el.classList.toggle('own', game.owned[i]);
@@ -385,19 +476,31 @@ function updateHud() {
     el.lastElementChild.textContent = !game.owned[i] ? '' : (game.reserve[i] === Infinity ? game.ammo[i] : game.ammo[i] + game.reserve[i]);
   }
   $('reload-ui').classList.toggle('hidden', !rl.on);
-  if (rl.on) $('reload-fill').style.width = `${reloadProgress() * 100}%`;
-  $('jet-fill').style.width = `${player.jet.fuel * 100}%`;
+  if (rl.on) wid('reload-fill', `${reloadProgress() * 100}%`);
+  wid('jet-fill', `${player.jet.fuel * 100}%`);
   $('jet').classList.toggle('low', player.jet.fuel < 0.2);
   const fx = player.fx;
-  const buffs = [fx.shield > 0 ? `Shield ${Math.ceil(fx.shield)}` : '', fx.quad > 0 ? `Damage ×2 · ${Math.ceil(fx.quad)}s` : '', fx.haste > 0 ? `Haste · ${Math.ceil(fx.haste)}s` : ''].filter(Boolean).join('   ');
-  if ($('buffs').textContent !== buffs) $('buffs').textContent = buffs;
-  $('s-you').textContent = game.you;
-  $('s-bot').textContent = game.bot;
+  const buffs = [fx.shield > 0 ? `Shield ${Math.ceil(fx.shield)}` : '', fx.quad > 0 ? `Damage ×2 · ${Math.ceil(fx.quad)}s` : '', fx.haste > 0 ? `Haste · ${Math.ceil(fx.haste)}s` : '', env.cloak > 0 ? `Cloaked · ${Math.ceil(env.cloak)}s` : ''].filter(Boolean).join('   ');
+  if ($('buffs').textContent !== buffs) txt('buffs', buffs);
+  const ab = game.ability;
+  $('ability').classList.toggle('hidden', !ab);
+  if (ab) {
+    txt('ab-name', ABILITIES[ab.id].name);
+    txt('ab-hint', ABILITIES[ab.id].hint);
+    txt('ab-uses', '●'.repeat(ab.charges));
+  }
+  if (isTouch) {
+    $('b-skill').classList.toggle('off', !ab);
+    $('b-portal').classList.toggle('a', myPortals.list[0].active);
+    $('b-portal').classList.toggle('b', myPortals.list[1].active);
+  }
+  txt('s-you', game.you);
+  txt('s-bot', game.bot);
   pips($('pips-you'), game.you);
   pips($('pips-bot'), game.bot);
-  $('round').textContent = `Round ${game.round}`;
-  $('timer').textContent = mmss(game.roundTime);
-  $('bot-fill').style.width = `${Math.max(0, bot.hp)}%`;
+  txt('round', `Round ${game.round}`);
+  txt('timer', mmss(game.roundTime));
+  wid('bot-fill', `${Math.max(0, bot.hp)}%`);
   myPortals.list.forEach((p, i) => $(`p${i}`).classList.toggle('on', p.active));
   $('p0').classList.toggle('next', game.nextPortal === 0);
   $('p1').classList.toggle('next', game.nextPortal === 1);
@@ -414,11 +517,11 @@ function updateHud() {
   const e = ev.active;
   $('event').classList.toggle('hidden', !e);
   if (e) {
-    $('event-name').textContent = e.name;
-    $('event-hint').textContent = e.hint;
-    $('event-fill').style.width = `${Math.max(0, ev.t / e.dur) * 100}%`;
+    txt('event-name', e.name);
+    txt('event-hint', e.hint);
+    wid('event-fill', `${Math.max(0, ev.t / e.dur) * 100}%`);
   }
-  drawRadar();
+  if ((hudFrame++ & 3) === 0) drawRadar(); // the radar does not need every frame
 }
 
 // Radar: the arena seen from above, turning with the player. The bot only
@@ -521,7 +624,8 @@ function updateStrikes(dt) {
     const ground = new THREE.Vector3(s.x, s.y, s.z);
     for (let k = 0; k < 3; k++) addTracer(new THREE.Vector3(s.x + Math.random() * 2 - 1, 30, s.z + Math.random() * 2 - 1), ground, 0xfff3a0, 0.3);
     burst(ground, 0xffe14b, 40, 8);
-    sfx.thunder();
+    sfxAt('thunder', ground);
+    game.shake = Math.max(game.shake, 0.9 * Math.max(0, 1 - Math.hypot(player.pos.x - s.x, player.pos.z - s.z) / 16));
     const hit = (b) => Math.hypot(b.pos.x - s.x, b.pos.z - s.z) < 2.7 && b.pos.y - HY > s.y - 1.5;
     if (hit(player)) hurtPlayer(28, ground, 'Lightning');
     if (hit(bot)) hurtBot(28, 'Lightning');
@@ -534,7 +638,8 @@ function shufflePortals() {
     for (let i = 0; i < 2; i++) {
       if (!pair.list[i].active) continue;
       for (let k = 0; k < 10; k++) {
-        const origin = new THREE.Vector3(Math.random() * 44 - 22, 1.2 + Math.random() * 1.5, Math.random() * 44 - 22);
+        const span = ARENA - 7;
+        const origin = new THREE.Vector3((Math.random() * 2 - 1) * span, 1.2 + Math.random() * 1.5, (Math.random() * 2 - 1) * span);
         if (pointInBoxes(origin)) continue;
         const a = Math.random() * 6.283;
         const res = pair.tryPlace(i, origin, new THREE.Vector3(Math.sin(a), 0, Math.cos(a)));
@@ -548,8 +653,8 @@ function updateEvents(dt) {
   // Fog fades in and out whatever the phase.
   const want = ev.active && ev.active.id === 'fog' ? 1 : 0;
   ev.fog += (want - ev.fog) * (1 - Math.exp(-2.5 * dt));
-  scene.fog.near = 40 - 39 * ev.fog;
-  scene.fog.far = 110 - 92 * ev.fog;
+  scene.fog.near = 60 - 59 * ev.fog;
+  scene.fog.far = 165 - 147 * ev.fog;
   scene.fog.color.copy(arena.fogColor).lerp(FOG_THICK, ev.fog);
   // So do the blackout (every light dims) and the glow of a lava floor.
   const kf = 1 - Math.exp(-3 * dt);
@@ -558,7 +663,7 @@ function updateEvents(dt) {
   ev.lava += ((ev.active && ev.active.id === 'lava' ? 1 : 0) - ev.lava) * kf;
   setAtmosphere(ev.fog, ev.dark, ev.lava);
   updateStrikes(dt);
-  if (!save.events || game.state !== 'playing' || game.phase !== 'fight') return;
+  if (!save.events || game.tutorial || game.state !== 'playing' || game.phase !== 'fight') return;
   if (ev.active) {
     ev.t -= dt;
     if (ev.active.id === 'bolts') {
@@ -612,7 +717,7 @@ function updateEvents(dt) {
 const shiftS = { next: 18, dir: 1, moving: false };
 function resetShift() { shiftS.next = 16 + Math.random() * 8; shiftS.dir = 1; shiftS.moving = false; }
 function updateShift(dt) {
-  if (game.phase !== 'fight' || !arena.movers.length) return;
+  if (game.phase !== 'fight' || game.tutorial || !arena.movers.length) return;
   if (!shiftS.moving) {
     shiftS.next -= dt;
     if (shiftS.next > 0) return;
@@ -657,9 +762,11 @@ function startRound() {
   player.jet.fuel = 1; player.punchT = 0;
   bot.diff = DIFFICULTY[save.difficulty];
   bot.reset(arena.spawn.bot[0], arena.spawn.bot[1], STYLES[game.botStyle]);
-  Object.assign(game, { ...freshAmmo(), fireCd: 0, firing: false, nextPortal: 0, hurt: 0, hurtFrom: null });
+  Object.assign(game, { ...freshAmmo(), fireCd: 0, firing: false, nextPortal: 0, hurt: 0, hurtFrom: null, ability: null, abilityCd: 0, shake: 0 });
+  env.cloak = 0; player.dashT = 0;
   setWeapon(0, true);
   announce(`Round ${game.round}`, `${arena.name} · first to ${save.target}`, 1.2);
+  if (game.tutorial) beginTutorial();
 }
 function showScreen(name) {
   for (const id of ['gate', 'menu', 'over', 'pause']) $(id).classList.toggle('hidden', id !== name);
@@ -668,10 +775,13 @@ function showScreen(name) {
 function startMatch() {
   initAudio();
   sfx.uiStart();
+  // The first match ever is a short guided practice.
+  game.tutorial = !save.tutorial;
+  $('tut').classList.toggle('hidden', !game.tutorial);
   stats = newStats();
   Object.assign(game, { you: 0, bot: 0, round: 0, state: 'playing' });
   $('feed').innerHTML = '';
-  $('n-you').textContent = save.name;
+  txt('n-you', save.name);
   const styles = Object.keys(STYLES);
   game.botStyle = save.style === 'random' ? styles[Math.floor(Math.random() * styles.length)] : save.style;
   $('diff-tag').textContent = `${STYLES[game.botStyle].name} · ${save.difficulty}`;
@@ -684,6 +794,15 @@ function startMatch() {
 }
 function endRound(won, viaPortal, weaponName) {
   if (game.phase !== 'fight') return;
+  if (game.tutorial) { bot.alive = true; bot.hp = 100; bot.mesh.visible = true; player.hp = 100; return; } // nobody loses in practice
+  const cr = save.career;
+  cr.rounds++;
+  if (won) {
+    cr.roundsWon++;
+    cr.kills[weaponName] = (cr.kills[weaponName] || 0) + 1;
+    if (viaPortal) cr.portalKills++;
+  }
+  buzz(won ? [40, 40, 90] : 220);
   game.phase = 'roundEnd'; game.phaseT = 1.3;
   game.firing = false;
   rl.on = false;
@@ -711,6 +830,11 @@ function endMatch() {
   const won = game.you > game.bot;
   game.state = 'over';
   if (won) { sfx.win(); save.wins++; } else save.losses++;
+  const cr = save.career;
+  cr.matches++;
+  cr.streak = won ? cr.streak + 1 : 0;
+  cr.bestStreak = Math.max(cr.bestStreak, cr.streak);
+  for (const k of ['shots', 'hits', 'dealt', 'taken', 'portals', 'trips', 'time']) cr[k] += stats[k];
   persist();
   refreshProfile();
   $('over').classList.toggle('won', won);
@@ -729,6 +853,8 @@ function endMatch() {
 }
 function toMenu() {
   game.state = 'menu';
+  game.tutorial = false;
+  $('tut').classList.add('hidden');
   replay.active = false;
   $('hud').classList.remove('replaying');
   enterLobby();
@@ -751,7 +877,7 @@ function updateFlow(dt) {
     game.roundTime += dt;
     stats.time += dt;
     // A round that drags on is settled by the next hit.
-    if (!game.sudden && game.roundTime > 80) {
+    if (!game.sudden && !game.tutorial && game.roundTime > 100) {
       game.sudden = true;
       player.hp = Math.min(player.hp, 1); bot.hp = Math.min(bot.hp, 1);
       player.fx.shield = 0; bot.fx.shield = 0;
@@ -779,11 +905,11 @@ function enterLobby() {
   resetEvents();
   botPortals.clear();
   myPortals.clear();
-  if (arena.index !== 0 || arena.shift !== 0) { loadArena(0); buildPads(); bot.rebuild(); }
+  if (arena.index !== 0 || arena.shift !== 0 || arena.stale) { loadArena(0); buildPads(); bot.rebuild(); arena.stale = false; }
   // Two portals on the pillars behind the character, as a backdrop.
   myPortals.clear();
-  myPortals.tryPlace(0, new THREE.Vector3(-9, 1.6, 0), new THREE.Vector3(0, 0, -1));
-  myPortals.tryPlace(1, new THREE.Vector3(9, 1.6, 0), new THREE.Vector3(0, 0, -1));
+  myPortals.tryPlace(0, new THREE.Vector3(-13.5, 1.6, 0), new THREE.Vector3(0, 0, -1));
+  myPortals.tryPlace(1, new THREE.Vector3(13.5, 1.6, 0), new THREE.Vector3(0, 0, -1));
   music.set('menu');
 }
 const _lp = new THREE.Vector3(), _ll = new THREE.Vector3();
@@ -921,12 +1047,45 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // ---------- Menu ----------
-const OPTION_VALUES = { difficulty: Object.keys(DIFFICULTY), style: ['random', ...Object.keys(STYLES)], target: [3, 5, 7], events: [true, false], invertY: [true, false] };
+const OPTION_VALUES = {
+  difficulty: Object.keys(DIFFICULTY), style: ['random', ...Object.keys(STYLES)], target: [3, 5, 7], events: [true, false], invertY: [true, false],
+  quality: Object.keys(QUALITY), assist: [true, false], vibrate: [true, false],
+};
 function refreshProfile() {
   $('prof-name').textContent = save.name;
   $('plate-name').textContent = save.name;
   $('prof-rec').textContent = `${save.wins} W · ${save.losses} L`;
-  $('play-sub').textContent = `Portal Duel · ${save.difficulty} · first to ${save.target}`;
+  $('play-sub').textContent = save.tutorial ? `Portal Duel · ${save.difficulty} · first to ${save.target}` : 'Starts with a short practice';
+  renderCareer();
+}
+// Fills the Career tab from the saved totals.
+function renderCareer() {
+  const c = save.career, set = (id, v) => { $(id).textContent = v; };
+  const fav = Object.entries(c.kills).sort((a, b) => b[1] - a[1])[0];
+  set('cr-matches', c.matches);
+  set('cr-winrate', c.matches ? `${Math.round(100 * save.wins / c.matches)}%` : '–');
+  set('cr-record', `${save.wins} W · ${save.losses} L`);
+  set('cr-rounds', `${c.roundsWon} / ${c.rounds}`);
+  set('cr-acc', c.shots ? `${Math.round(100 * c.hits / c.shots)}%` : '–');
+  set('cr-dealt', Math.round(c.dealt));
+  set('cr-taken', Math.round(c.taken));
+  set('cr-fav', fav ? fav[0] : '–');
+  set('cr-streak', c.bestStreak);
+  set('cr-pkills', c.portalKills);
+  set('cr-trips', c.trips);
+  set('cr-time', `${Math.floor(c.time / 60)} min`);
+}
+// Applies the chosen graphics quality. Materials change with the next arena
+// load, so in the lobby the arena is rebuilt on the spot.
+function applyQuality() {
+  Q = QUALITY[save.quality];
+  perf.scale = 1; perf.settle = 2;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.ratio));
+  portalRenderer.maxViews = Q.views;
+  setWorldQuality(Q.cheap, Q.shadows);
+  resize();
+  arena.stale = true;
+  if (game.state === 'menu' || game.state === 'gate' || game.state === 'over') enterLobby();
 }
 function setOption(key, raw) {
   const v = OPTION_VALUES[key].find((x) => String(x) === String(raw));
@@ -935,6 +1094,7 @@ function setOption(key, raw) {
   document.querySelectorAll(`.opt[data-k="${key}"]`).forEach((b) => b.classList.toggle('on', b.dataset.v === String(v)));
   persist();
   refreshProfile();
+  if (key === 'quality' && Q !== QUALITY[v]) applyQuality();
 }
 function setSlider(key, value) {
   save[key] = Number(value);
@@ -988,6 +1148,19 @@ $('enter').addEventListener('click', () => {
   showScreen('menu');
 });
 $('fs').addEventListener('click', toggleFullscreen);
+$('tut-again').addEventListener('click', () => { save.tutorial = false; persist(); startMatch(); });
+// Installing as an app: browsers that support it hand us a prompt to show later.
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('install-row').classList.remove('hidden'); });
+$('install').addEventListener('click', () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  installPrompt = null;
+  $('install-row').classList.add('hidden');
+});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 $('start').addEventListener('click', startMatch);
 $('retry').addEventListener('click', startMatch);
 $('to-menu').addEventListener('click', toMenu);
@@ -1014,6 +1187,8 @@ window.addEventListener('keydown', (e) => {
     sfx.portalFail();
   } else if (e.code === 'KeyR') reload();
   else if (e.code === 'KeyV') toggleFists();
+  else if (e.code === 'KeyC') useAbility();
+  else if (e.code === 'Enter' && game.tutorial) skipTutorial();
   else if (/^Digit[1-5]$/.test(e.code)) setWeapon(Number(e.code[5]) - 1);
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
 });
@@ -1030,9 +1205,9 @@ canvas.addEventListener('mousedown', (e) => {
   if (game.phase === 'replay') { finishReplay(); return; }
   if (e.button === 0) { game.firing = true; game.triggerHeld = false; }
   if (e.button === 1) { toggleFists(); e.preventDefault(); }
-  if (e.button === 2) placePortal(game.nextPortal, false);
+  if (e.button === 2) portalPress('mouse');
 });
-window.addEventListener('mouseup', (e) => { if (e.button === 0) game.firing = false; });
+window.addEventListener('mouseup', (e) => { if (e.button === 0) game.firing = false; if (e.button === 2) portalRelease('mouse'); });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('wheel', (e) => { if (game.state === 'playing') cycleWeapon(e.deltaY > 0 ? 1 : -1); });
 
@@ -1060,6 +1235,7 @@ if (isTouch) {
     for (const t of e.changedTouches) {
       // The gun / fists selector can be tapped directly.
       const inside = (id) => { const r = $(id).getBoundingClientRect(); return t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top - 6 && t.clientY <= r.bottom + 6; };
+      if (game.tutorial && inside('tut')) { skipTutorial(); continue; }
       if (inside('st-fist')) { if (!game.fists) toggleFists(); continue; }
       // Tapping Gun with the gun already out moves on to the next weapon.
       if (inside('st-gun')) { if (game.fists) toggleFists(); else cycleWeapon(1); continue; }
@@ -1071,10 +1247,10 @@ if (isTouch) {
         // to turn the camera while it does its thing.
         if (act === 'fire') game.firing = true;
         else if (act === 'jump') keys.Space = true;
-        else if (act === 'p0') placePortal(0);
-        else if (act === 'p1') placePortal(1);
+        else if (act === 'portal') portalPress(t.identifier);
+        else if (act === 'skill') useAbility();
         else if (act === 'reload') reload();
-        touches.set(t.identifier, { type: 'look', fire: act === 'fire', jump: act === 'jump', x: t.clientX, y: t.clientY });
+        touches.set(t.identifier, { type: 'look', fire: act === 'fire', jump: act === 'jump', portal: act === 'portal', x: t.clientX, y: t.clientY });
       } else if (t.clientX < window.innerWidth / 2 && !stick.active) {
         stick.active = true;
         touches.set(t.identifier, { type: 'stick', x: t.clientX, y: t.clientY });
@@ -1099,7 +1275,7 @@ if (isTouch) {
         stick.x = dx / STICK_R; stick.y = dy / STICK_R;
         $('knob').style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       } else if (s.type === 'look') {
-        const k = 0.006 * save.sens;
+        const k = 0.006 * save.sens * game.assistSlow;
         player.yaw -= (t.clientX - s.x) * k;
         player.pitch = clampN(player.pitch - (t.clientY - s.y) * k * (save.invertY ? -1 : 1), -1.5, 1.5);
         s.x = t.clientX; s.y = t.clientY;
@@ -1118,6 +1294,7 @@ if (isTouch) {
       }
       if (s.jump) keys.Space = false;
       if (s.fire) game.firing = false;
+      if (s.portal) portalRelease(t.identifier);
     }
   };
   layer.addEventListener('touchend', end, opts);
@@ -1271,9 +1448,93 @@ function punch() {
   if (!bot.alive || d > MELEE.range || to.dot(dir) < 0.5 || rayBoxes(origin, to, d, true)) return;
   stats.hits++;
   sfx.punch();
+  buzz(20);
+  game.shake = Math.max(game.shake, 0.15);
   burst(bot.pos.clone().addScaledVector(to, -0.5), 0xffffff, 16, 5);
   bot.vel.addScaledVector(to, 7);
   hitMarker(hurtBot(MELEE.dmg * (player.fx.quad > 0 ? 2 : 1), MELEE.name));
+}
+
+// Spent casings: a few brass bits that hop out of the gun and bounce once.
+const casings = Array.from({ length: 18 }, () => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.05), new THREE.MeshBasicMaterial({ color: 0xd9a441 }));
+  m.visible = false;
+  scene.add(m);
+  return { m, vel: new THREE.Vector3(), life: 0, floor: 0, hit: false };
+});
+let casingNext = 0;
+function spawnCasing() {
+  if (Q.fx < 1) return;
+  const c = casings[casingNext]; casingNext = (casingNext + 1) % casings.length;
+  c.m.position.set(0.2, -0.1, -0.45).applyMatrix4(camera.matrixWorld);
+  c.vel.set(2.2 + Math.random(), 2.4 + Math.random(), 0.4 * (Math.random() - 0.5)).applyQuaternion(camera.quaternion).add(player.vel);
+  c.life = 1.5; c.floor = player.pos.y - HY + 0.02; c.hit = false;
+  c.m.visible = true;
+}
+function updateCasings(dt) {
+  for (const c of casings) {
+    if (c.life <= 0) continue;
+    c.life -= dt;
+    c.vel.y -= 20 * dt;
+    c.m.position.addScaledVector(c.vel, dt);
+    c.m.rotation.x += dt * 14; c.m.rotation.z += dt * 9;
+    if (c.m.position.y < c.floor && c.vel.y < 0) {
+      c.m.position.y = c.floor;
+      c.vel.y *= -0.35; c.vel.x *= 0.5; c.vel.z *= 0.5;
+      if (!c.hit) { c.hit = true; sfxAt('casing', c.m.position); }
+    }
+    if (c.life <= 0) c.m.visible = false;
+  }
+}
+
+// ---------- Abilities ----------
+function shockwave(pos, fromBot) {
+  for (let k = 0; k < 28; k++) {
+    const a = k / 28 * 6.283;
+    burst(_t1.set(pos.x + Math.cos(a) * 1.5, pos.y - 0.3, pos.z + Math.sin(a) * 1.5), 0xff9a3d, 3, 9);
+  }
+  sfxAt('shockwave', pos);
+  game.shake = Math.max(game.shake, 0.8);
+  const target = fromBot ? player : bot;
+  const to = target.pos.clone().sub(pos), d = to.length();
+  if (d > 7.5 || (!fromBot && !bot.alive)) return;
+  to.normalize();
+  if (rayBoxes(pos, to, d, true)) return;
+  const push = 15 * (1 - d / 10);
+  target.vel.x += to.x * push; target.vel.z += to.z * push; target.vel.y = 6.5;
+  target.onGround = false;
+  if (fromBot) hurtPlayer(18 * bot.diff.dmg + 6, pos, 'Shockwave');
+  else hitMarker(hurtBot(25 * (player.fx.quad > 0 ? 2 : 1), 'Shockwave'));
+}
+function useAbility() {
+  const ab = game.ability;
+  if (!ab || game.state !== 'playing' || game.phase !== 'fight' || game.abilityCd > 0 || player.hp <= 0) return;
+  if (ab.id === 'dash') {
+    const dir = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    player.vel.x = dir.x * 30; player.vel.z = dir.z * 30;
+    player.dashT = 0.2;
+    burst(player.pos, 0xffffff, 18, 5);
+    sfx.dash();
+  } else if (ab.id === 'shockwave') {
+    shockwave(player.pos.clone(), false);
+  } else if (ab.id === 'cloak') {
+    env.cloak = 5;
+    sfx.cloak();
+  } else {
+    // Recall: back to where you stood about three seconds ago.
+    const past = rec.frames[0];
+    if (!past) return;
+    if (player.inPortal) ejectPlayer();
+    burst(player.pos, 0x7dffd8, 26, 5);
+    player.pos.fromArray(past.p);
+    player.vel.set(0, 0, 0);
+    player.inPortal = null;
+    burst(player.pos, 0x7dffd8, 26, 5);
+    sfx.recall();
+  }
+  buzz(25);
+  game.abilityCd = 0.7;
+  if (--ab.charges <= 0) game.ability = null;
 }
 
 function aim() {
@@ -1309,6 +1570,9 @@ function fire() {
   game.kick = 1;
   if (w.id === 'shotgun') game.pumpT = 0.45;
   stats.shots++;
+  env.cloak = 0; // shooting gives you away
+  if (w.id === 'shotgun' || w.rail) game.shake = Math.max(game.shake, 0.22);
+  if (w.id === 'pistol' || w.id === 'rifle' || w.id === 'shotgun') spawnCasing();
   sfx[w.snd]();
   muzzle.color.set(w.color); muzzle.intensity = 40;
   camera.updateMatrixWorld();
@@ -1318,7 +1582,7 @@ function fire() {
   } else {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    let hitAny = false, killed = false, via = false;
+    let hitAny = false, killed = false, via = false, total = 0, where = null;
     for (let p = 0; p < w.pellets; p++) {
       const d = dir.clone()
         .addScaledVector(right, (Math.random() - 0.5) * 2 * w.spread)
@@ -1332,6 +1596,7 @@ function fire() {
         if (game.phase === 'fight') {
           const dmg = w.dmg * (player.fx.quad > 0 ? 2 : 1);
           stats.dealt += Math.min(dmg, Math.max(0, bot.hp));
+          total += dmg; where = r.point;
           if (bot.damage(dmg)) killed = true;
         }
       } else if (r.point && r.wall) {
@@ -1339,6 +1604,7 @@ function fire() {
       }
     }
     if (hitAny) { stats.hits++; hitMarker(killed); }
+    if (where) dmgNumber(where, total);
     if (killed) endRound(true, via, w.name);
   }
   if (game.ammo[i] <= 0 && game.reserve[i] > 0 && game.phase === 'fight') reload();
@@ -1366,7 +1632,10 @@ function explode(g) {
   grenades.splice(grenades.indexOf(g), 1);
   burst(g.pos, 0x9dff6b, 50, 9);
   burst(g.pos, 0xffc66b, 40, 5);
-  sfx.boom();
+  sfxAt('boom', g.pos);
+  const near = Math.max(0, 1 - g.pos.distanceTo(player.pos) / 14);
+  game.shake = Math.max(game.shake, near * 1.1);
+  if (near > 0.4) buzz(60);
   if (game.phase !== 'fight') return;
   const mine = g.owner === 'player';
   const db = g.pos.distanceTo(bot.pos);
@@ -1414,7 +1683,7 @@ function updateGrenades(dt) {
       if (hit) {
         np.copy(g.pos).addScaledVector(d, Math.max(0, hit.t - 0.16));
         g.vel.addScaledVector(hit.normal, -2 * g.vel.dot(hit.normal)).multiplyScalar(0.5);
-        if (g.vel.length() > 2) sfx.bounce();
+        if (g.vel.length() > 2) sfxAt('bounce', g.pos);
       }
     }
     g.pos.copy(np);
@@ -1461,6 +1730,7 @@ function placePortal(index, toggle = true) {
   if (res.point) addTracer(muzzlePos(), res.point, color, 0.2);
   if (res.ok) {
     stats.portals++;
+    buzz(10);
     sfx.portal(index);
     burst(res.point, color, 22, 4);
     game.nextPortal = 1 - index;
@@ -1468,6 +1738,98 @@ function placePortal(index, toggle = true) {
     sfx.portalFail();
     toast(res.reason, 0.9);
   }
+}
+
+// One portal button: a quick press is portal 1, keeping it down is portal 2.
+// Used by the phone's Portal button and by the right mouse button.
+const HOLD_TIME = 0.26; // seconds
+const portalHold = { id: null, t0: 0, fired: false };
+function portalPress(id) {
+  portalHold.id = id; portalHold.t0 = game.time; portalHold.fired = false;
+}
+function portalRelease(id) {
+  if (portalHold.id !== id) return;
+  if (!portalHold.fired) placePortal(0);
+  portalHold.id = null;
+  if (isTouch) $('b-portal').classList.remove('hold');
+}
+function updatePortalHold() {
+  if (portalHold.id === null || portalHold.fired) return;
+  if (game.time - portalHold.t0 < HOLD_TIME) return;
+  portalHold.fired = true;
+  placePortal(1);
+  if (isTouch) $('b-portal').classList.add('hold');
+}
+
+// ---------- Tutorial ----------
+// A short guided practice, shown the first time: the bot stands still as a
+// target and each step is ticked off as soon as it is done.
+const TUT = [
+  { key: 'Move around', pc: 'W A S D to move, the mouse to look', touch: 'Drag the left side to move, the right side to look', done: () => tut.moved > 6 },
+  { key: 'Use the jetpack', pc: 'Jump with Space, then keep it held', touch: 'Tap Jump, then keep it held', done: () => tut.jet },
+  { key: 'Open portal 1', pc: 'Aim at a wall and press Q (or tap the right mouse button)', touch: 'Aim at a wall and tap Portal', done: () => myPortals.list[0].active },
+  { key: 'Open portal 2', pc: 'Aim at another wall and press E (or hold the right mouse button)', touch: 'Aim at another wall and hold Portal', done: () => myPortals.list[1].active },
+  { key: 'Go through', pc: 'Walk into either portal', touch: 'Walk into either portal', done: () => stats.trips > 0 },
+  { key: 'Grab a weapon', pc: 'Walk over the glowing pad ahead', touch: 'Walk over the glowing pad ahead', done: () => game.owned.some((o, i) => i > 0 && o) },
+  { key: 'Hit the bot', pc: 'It will not fight back. Shoot it three times', touch: 'It will not fight back. Hold Fire and hit it three times', done: () => tut.hits >= 3 },
+];
+const tut = { step: 0, moved: 0, jet: false, hits: 0, hp: 100 };
+function showTutStep() {
+  const st = TUT[tut.step];
+  $('tut-count').textContent = `${tut.step + 1} / ${TUT.length}`;
+  $('tut-key').textContent = st.key;
+  $('tut-text').textContent = isTouch ? st.touch : st.pc;
+}
+function beginTutorial() {
+  Object.assign(tut, { step: 0, moved: 0, jet: false, hits: 0, hp: 100 });
+  game.phase = 'fight'; game.phaseT = 0;
+  // In front of a rifle pad, with the bot standing beyond it.
+  const pad = pads.find((p) => p.kind === 'rifle');
+  player.pos.set(pad.x, HY + 0.01, pad.z + 12);
+  bot.pos.set(pad.x, HY + 0.01, pad.z - 12);
+  player.yaw = 0;
+  announce('Practice', 'Follow the steps', 1.6);
+  showTutStep();
+}
+function skipTutorial() {
+  save.tutorial = true;
+  persist();
+  refreshProfile();
+  startMatch();
+}
+function updateTutorial(dt) {
+  tut.moved += Math.hypot(player.vel.x, player.vel.z) * dt;
+  if (player.jet.fuel < 0.75) tut.jet = true;
+  if (bot.hp < tut.hp) tut.hits++;
+  bot.hp = 100; tut.hp = 100;
+  player.hp = 100;
+  if (!TUT[tut.step].done()) return;
+  sfx.pickup();
+  tut.step++;
+  if (tut.step < TUT.length) { showTutStep(); return; }
+  announce('Ready', 'Now for real', 1.4);
+  skipTutorial();
+}
+
+// Aim assist for touch screens: when the bot is close to the crosshair the
+// camera turns a little slower and leans gently towards it.
+function aimAssist(dt) {
+  game.assistSlow = 1;
+  if (!isTouch || !save.assist || !bot.alive || !bot.los || game.phase !== 'fight') return;
+  const dx = bot.pos.x - player.pos.x, dy = bot.pos.y - 0.1 - (player.pos.y + EYE), dz = bot.pos.z - player.pos.z;
+  const wantYaw = Math.atan2(-dx, -dz), wantPitch = Math.atan2(dy, Math.hypot(dx, dz));
+  let dyaw = wantYaw - player.yaw;
+  dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+  const dpitch = wantPitch - player.pitch;
+  const off = Math.hypot(dyaw * Math.cos(player.pitch), dpitch);
+  const CONE = 0.17;
+  if (off > CONE) return;
+  const s = 1 - off / CONE;
+  game.assistSlow = 1 - 0.5 * s;
+  if (!game.firing && !stick.active) return;
+  const pull = Math.min(1, dt * (game.firing ? 5 : 2.5) * s);
+  player.yaw += dyaw * pull;
+  player.pitch += dpitch * pull;
 }
 
 // ---------- Player physics ----------
@@ -1520,7 +1882,8 @@ function updatePlayer(dt) {
   player.airT = player.onGround ? 0 : player.airT + dt;
   player.fx.quad = Math.max(0, player.fx.quad - dt); player.fx.haste = Math.max(0, player.fx.haste - dt);
   if (player.onGround) {
-    const k = 1 - Math.exp(-(env.ice ? 1.3 : 12) * dt);
+    player.dashT -= dt;
+    const k = player.dashT > 0 ? 0 : 1 - Math.exp(-(env.ice ? 1.3 : 12) * dt);
     v.x += (wx * speed - v.x) * k; v.z += (wz * speed - v.z) * k;
     if (keys.Space && !frozen) { v.y = 8.2; player.onGround = false; sfx.jump(); }
   } else if (wl > 0) {
@@ -1578,7 +1941,7 @@ function updatePlayer(dt) {
   player.roll *= Math.exp(-7 * dt);
   // Footsteps and landing.
   if (player.onGround) {
-    if (!wasGround && fall < -7) sfx.land();
+    if (!wasGround && fall < -7) { sfx.land(); game.shake = Math.max(game.shake, Math.min(0.4, -fall / 50)); }
     player.stride += Math.hypot(v.x, v.z) * dt;
     if (player.stride > 2.15) { player.stride = 0; sfx.step(); }
   }
@@ -1587,7 +1950,10 @@ function updatePlayer(dt) {
 
 function syncCamera() {
   camera.position.set(player.pos.x, player.pos.y + EYE, player.pos.z);
-  camera.rotation.set(player.pitch, player.yaw, player.roll);
+  // Camera shake from blasts, hits and hard landings.
+  game.shake = Math.max(0, game.shake - game.shake * 6 * 0.016 - 0.004);
+  const sh = game.shake * 0.045, jit = () => (Math.random() - 0.5) * 2 * sh;
+  camera.rotation.set(player.pitch + jit(), player.yaw + jit(), player.roll + jit() * 0.6);
   avatar.position.set(player.pos.x, player.pos.y + (BODY_Y - HY), player.pos.z);
   avatar.rotation.y = player.yaw;
   animateFighter(avatar, game.time, player.stride * 2.9, player.onGround ? Math.min(1, Math.hypot(player.vel.x, player.vel.z) / 5) : 0);
@@ -1597,7 +1963,9 @@ function syncCamera() {
 const clock = new THREE.Clock();
 function frame() {
   requestAnimationFrame(frame);
-  step(Math.min(clock.getDelta(), 0.05));
+  const raw = clock.getDelta();
+  adaptResolution(raw);
+  step(Math.min(raw, 0.05));
 }
 function step(dt) {
   game.time += dt;
@@ -1617,6 +1985,10 @@ function step(dt) {
     updateShift(dt);
     updateReload(dt);
     player.punchCd -= dt;
+    game.abilityCd -= dt;
+    env.cloak = Math.max(0, env.cloak - dt);
+    updatePortalHold();
+    aimAssist(dt);
     updatePlayer(dt);
     syncCamera();
     if (game.firing && game.phase !== 'countdown' && player.hp > 0) fire();
@@ -1624,6 +1996,8 @@ function step(dt) {
     bot.update(dt);
     updateGrenades(dt);
     updatePads(dt);
+    updateCasings(dt);
+    if (game.tutorial) updateTutorial(dt);
     if (game.phase === 'fight') {
       recordFrame();
       // Low health: heartbeat and a more urgent music layer.
@@ -1660,6 +2034,8 @@ function step(dt) {
   const bodyHere = !inGame || (inReplay && !(replay.done && replay.data && replay.data.victim === 'player'));
   if (inReplay) bot.mesh.visible = !(replay.done && replay.data && replay.data.victim === 'bot');
   updateWorld(game.time, dt);
+  // The ears follow the camera, so sounds pan with where you look.
+  setListener(camera.position.x, camera.position.y, camera.position.z, playing && game.phase !== 'replay' ? player.yaw : camera.rotation.y);
   renderer.shadowMap.needsUpdate = true;
   portalRenderer.update(game.time);
   portalRenderer.render(renderer, scene, camera,
@@ -1673,7 +2049,7 @@ function step(dt) {
 // Hooks for automated tests.
 window.__game = {
   renderer, isTouch, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, myPortals, botPortals, camera, grenades, arena, shiftS, strikes,
-  get pads() { return pads; }, toggleFists, loadArena, buildPads,
+  get pads() { return pads; }, toggleFists, loadArena, buildPads, useAbility, shockwave, portalPress, portalRelease, tut, ABILITIES,
   step, startMatch, placePortal, keys, fire, reload, setWeapon, applyEvent, stats: () => stats,
 };
 

@@ -6,6 +6,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0b0e13">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Breach — portal shooter</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
@@ -23,6 +27,21 @@
     <div id="reload-ui" class="hidden"><span>Reloading</span><div class="track"><i id="reload-fill"></i></div></div>
     <div id="announce"><div id="ann-main"></div><div id="ann-sub"></div></div>
     <div id="toast"></div>
+    <div id="dmg-layer"></div>
+
+    <div id="tut" class="hidden">
+      <span class="cap">Practice <b id="tut-count">1 / 7</b></span>
+      <b id="tut-key"></b>
+      <em id="tut-text"></em>
+      <span class="skip desktop-only">Enter skips the practice</span>
+      <span class="skip touch-only">Tap here to skip</span>
+    </div>
+
+    <div id="ability" class="hidden">
+      <kbd class="desktop-only">C</kbd>
+      <div><b id="ab-name"></b><em id="ab-hint"></em></div>
+      <span id="ab-uses"></span>
+    </div>
 
     <div id="top">
       <div class="team you">
@@ -94,8 +113,8 @@
       <div id="stick" class="hidden"><div id="knob"></div></div>
       <div class="tbtn" id="b-pause" data-act="pause">II</div>
       <div class="tbtn" id="b-reload" data-act="reload">Load</div>
-      <div class="tbtn" id="b-p0" data-act="p0">P1</div>
-      <div class="tbtn" id="b-p1" data-act="p1">P2</div>
+      <div class="tbtn" id="b-portal" data-act="portal"><i></i><i></i>Portal</div>
+      <div class="tbtn off" id="b-skill" data-act="skill">Skill</div>
       <div class="tbtn" id="b-jump" data-act="jump">Jump</div>
       <div class="tbtn" id="b-fire" data-act="fire">Fire</div>
     </div>
@@ -119,13 +138,14 @@
     <header class="topbar">
       <div class="logo">
         <b>BREACH</b>
-        <span>Portal arena<br>Build 0.6</span>
+        <span>Portal arena<br>Build 0.7</span>
       </div>
       <nav>
         <button class="tab on" data-tab="play"><i>01</i>Play</button>
         <button class="tab" data-tab="locker"><i>02</i>Locker</button>
-        <button class="tab" data-tab="settings"><i>03</i>Settings</button>
-        <button class="tab" data-tab="manual"><i>04</i>Manual</button>
+        <button class="tab" data-tab="career"><i>03</i>Career</button>
+        <button class="tab" data-tab="settings"><i>04</i>Settings</button>
+        <button class="tab" data-tab="manual"><i>05</i>Manual</button>
       </nav>
       <button id="fs" class="fs" aria-label="Toggle fullscreen"><i></i>Fullscreen</button>
       <div class="profile">
@@ -221,6 +241,28 @@
         <p class="note">Your character shows up in the lobby, through portals and in the round replay.</p>
       </section>
 
+      <!-- Career -->
+      <section class="pane" data-pane="career">
+        <h2><i>A</i>Record</h2>
+        <div class="stats">
+          <div><b id="cr-matches">0</b><span>Matches</span></div>
+          <div><b id="cr-winrate">–</b><span>Win rate</span></div>
+          <div><b id="cr-record">0 W · 0 L</b><span>Record</span></div>
+          <div><b id="cr-rounds">0 / 0</b><span>Rounds won</span></div>
+          <div><b id="cr-streak">0</b><span>Best streak</span></div>
+          <div><b id="cr-time">0 min</b><span>Time fighting</span></div>
+        </div>
+        <h2><i>B</i>Combat</h2>
+        <div class="stats">
+          <div><b id="cr-acc">–</b><span>Accuracy</span></div>
+          <div><b id="cr-dealt">0</b><span>Damage dealt</span></div>
+          <div><b id="cr-taken">0</b><span>Damage taken</span></div>
+          <div><b id="cr-fav">–</b><span>Favourite weapon</span></div>
+          <div><b id="cr-pkills">0</b><span>Portal kills</span></div>
+          <div><b id="cr-trips">0</b><span>Portal trips</span></div>
+        </div>
+      </section>
+
       <!-- Settings -->
       <section class="pane" data-pane="settings">
         <h2><i>A</i>Controls</h2>
@@ -234,8 +276,37 @@
               <button class="opt" data-k="invertY" data-v="true">On</button>
             </div>
           </div>
+          <div class="rule">
+            <span>Aim assist (touch)</span>
+            <div class="seg">
+              <button class="opt" data-k="assist" data-v="true">On</button>
+              <button class="opt" data-k="assist" data-v="false">Off</button>
+            </div>
+          </div>
+          <div class="rule">
+            <span>Vibration (touch)</span>
+            <div class="seg">
+              <button class="opt" data-k="vibrate" data-v="true">On</button>
+              <button class="opt" data-k="vibrate" data-v="false">Off</button>
+            </div>
+          </div>
         </div>
-        <h2><i>B</i>Audio</h2>
+        <h2><i>B</i>Graphics</h2>
+        <div class="rules">
+          <div class="rule">
+            <span>Quality</span>
+            <div class="seg">
+              <button class="opt" data-k="quality" data-v="low">Low</button>
+              <button class="opt" data-k="quality" data-v="medium">Medium</button>
+              <button class="opt" data-k="quality" data-v="high">High</button>
+            </div>
+          </div>
+          <div class="rule hidden" id="install-row">
+            <span>Install as an app</span>
+            <button id="install" class="opt on">Install</button>
+          </div>
+        </div>
+        <h2><i>C</i>Audio</h2>
         <div class="rules">
           <label class="rule slider"><span>Music</span><input type="range" data-s="music" min="0" max="1" step="0.05"><b id="music-val"></b></label>
           <label class="rule slider"><span>Effects</span><input type="range" data-s="sfx" min="0" max="1" step="0.05"><b id="sfx-val"></b></label>
@@ -254,14 +325,16 @@
           <div><kbd>R</kbd><span>Reload</span></div>
           <div><kbd>1</kbd>–<kbd>5</kbd><span>Weapons</span></div>
           <div><kbd>Q</kbd><kbd>E</kbd><span>Open / close portal</span></div>
-          <div><kbd>RMB</kbd><span>Place next portal</span></div>
+          <div><kbd>RMB</kbd><span>Tap: portal 1 · hold: 2</span></div>
+          <div><kbd>C</kbd><span>Use ability</span></div>
           <div><kbd>F</kbd><span>Close both</span></div>
         </div>
         <div class="keys touch-only">
           <div><kbd>Left side</kbd><span>Drag to move</span></div>
           <div><kbd>Right side</kbd><span>Drag to look</span></div>
           <div><kbd>Fire</kbd><span>Hold, drag to aim</span></div>
-          <div><kbd>P1</kbd><kbd>P2</kbd><span>Open / close portal</span></div>
+          <div><kbd>Portal</kbd><span>Tap: portal 1 · hold: 2</span></div>
+          <div><kbd>Skill</kbd><span>Use ability</span></div>
           <div><kbd>Jump</kbd><span>Hold for jetpack</span></div>
           <div><kbd>Selector</kbd><span>Fists, or next gun</span></div>
           <div><kbd>Any button</kbd><span>Drag it to look</span></div>
@@ -275,8 +348,17 @@
           <li><i style="--c:#9dff6b"></i><b>Grenade launcher</b> On the central platform. Grenades go through portals.</li>
           <li><i style="--c:#ff7de9"></i><b>Railgun</b> On a high corner platform: portals are the only way up.</li>
         </ul>
-        <h2><i>C</i>Know this</h2>
+        <h2><i>C</i>Abilities</h2>
+        <ul class="list">
+          <li><i style="--c:#ffffff"></i><b>Dash</b> A burst of speed where you look.</li>
+          <li><i style="--c:#ff9a3d"></i><b>Shockwave</b> Hurts and throws the bot if it is close.</li>
+          <li><i style="--c:#9aa7ff"></i><b>Cloak</b> The bot loses you for five seconds, or until you shoot.</li>
+          <li><i style="--c:#7dffd8"></i><b>Recall</b> Snaps you back to where you were three seconds ago.</li>
+        </ul>
+        <p class="note">Found on the triangle pads, two uses each. You carry one at a time.</p>
+        <h2><i>D</i>Know this</h2>
         <ul class="list plain">
+          <li><button id="tut-again" class="link">Play the practice again</button></li>
           <li>Portals go on walls, floors and ceilings. Both pairs work for everyone and everything.</li>
           <li>Reloading early keeps one round in the chamber and is faster than running dry.</li>
           <li>The bot plays by your rules: it fetches weapons, health and power-ups, reloads, jumps and flies.</li>

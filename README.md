@@ -16,6 +16,10 @@ python3 -m http.server 8000
 
 It also works as-is on any static host (Vercel, GitHub Pages, ...).
 
+### Installing it
+
+The game is a web app that can be installed: on Android or a computer, the browser offers "Install" (there is also an Install button in Settings when the browser allows it); on an iPhone, use Share → Add to Home Screen. Installed, it opens fullscreen without the browser bars and works without a connection.
+
 ## Controls
 
 ### Desktop
@@ -30,7 +34,8 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | `R` | Reload |
 | `1`–`5` or wheel | Switch weapon |
 | `Q` / `E` | Open the violet / green portal; press again to close it (both can be closed back to back) |
-| Right click | Place or move the next portal (alternates) |
+| Right click | Quick click: portal 1 · hold: portal 2 |
+| `C` | Use the ability you carry |
 | `F` | Close both portals |
 | Click or `Space` | Skip the replay |
 | `Esc` | Pause |
@@ -42,7 +47,8 @@ It also works as-is on any static host (Vercel, GitHub Pages, ...).
 | Drag on the left half | Move |
 | Drag on the right half | Look |
 | **Fire** | Shoot; hold to keep firing, drag it to aim |
-| **P1** / **P2** | Open the violet / green portal; tap again to close it |
+| **Portal** | Quick tap: portal 1 · hold: portal 2 (same again closes it) |
+| **Skill** | Use the ability you carry |
 | **Jump** | Jump; keep it held for the jetpack |
 | Gun / Fists selector | Tap **Fists** to put the gun away, **Gun** to bring it back |
 | **Load** | Reload |
@@ -56,13 +62,16 @@ The game opens on an entry screen: its button starts the audio and switches to f
 
 The fighters are round little creatures with long ears, huge sparkly eyes, a cat smile, a scarf and a puff of a tail. Yours has floppy bunny ears and a glowing sprout on its head; the bot is the grumpy cousin with pointed ears, a fang and a spiky tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
 
-Each fighter is one continuous skin, not parts stuck together: the body, cheeks, ears, paws, feet, tail, scarf and backpack are soft shapes that melt into each other, and a single mesh is wrapped around the result when the game loads. Walking, floppy ears and the wave are morphs of that skin. Only the eyes, nose and mouth sit on top.
+Each fighter is one continuous skin, not parts stuck together (and so are the first-person paws): the body, cheeks, ears, paws, feet, tail, scarf and backpack are soft shapes that melt into each other, and a single mesh is wrapped around the result when the game loads. Walking, floppy ears and the wave are morphs of that skin. Only the eyes, nose and mouth sit on top.
 
-The menu shows your character standing in the arena, with four tabs:
+The first time you press Play you get a short practice: seven steps (move, jetpack, both portals, go through, grab a weapon, hit the bot) against a bot that stands still. It can be skipped, and replayed from the Manual tab.
+
+The menu shows your character standing in the arena, with five tabs:
 
 - **Play**: game mode and match rules (bot difficulty, bot style, rounds to win, random events).
 - **Locker**: callsign, fur colour and accent colour, applied live to the whole character: the fur pick also tints the tummy, paws, tail and ears; the accent pick colours the scarf, feet, backpack and sprout.
-- **Settings**: look sensitivity, field of view, invert look, music and effects volume.
+- **Career**: totals across every match: record, win rate, rounds, best streak, accuracy, damage, favourite weapon, portal kills.
+- **Settings**: look sensitivity, field of view, invert look, aim assist and vibration (touch), graphics quality, music and effects volume.
 - **Manual**: controls, where each weapon is, and the things worth knowing.
 
 Settings, the character and the win/loss record are kept in the browser's local storage.
@@ -70,9 +79,9 @@ Settings, the character and the win/loss record are kept in the browser's local 
 ## How a match works
 
 - Rounds start with a short countdown; a round ends when either fighter drops to zero health.
-- Arenas take turns, one per round: **Grid** (flat, with pillars and long walls) and **Stacks** (a stepped tower and corner terraces).
+- The arenas are 84 m across and take turns, one per round: **Grid** (flat, with pillars and long walls) and **Stacks** (a stepped tower and corner terraces).
 - After each round a slow-motion replay shows the last seconds from a camera beside the loser. It can be skipped.
-- A round that passes 80 seconds goes to sudden death: both fighters drop to 1 health.
+- A round that passes 100 seconds goes to sudden death: both fighters drop to 1 health.
 - The HUD has a radar (the bot only shows while it sees you or has just fired), a feed of pickups and kills, and a results screen with match stats.
 
 ## The bot
@@ -132,6 +141,21 @@ Reloads happen in stages, each with its own sound and animation, and the ammo on
 - The shotgun loads one shell at a time; firing interrupts the reload.
 - Switching weapons cancels a reload.
 
+### Abilities
+
+Triangle pads hand out a random ability, about every 25 seconds. You carry one at a time, with two uses. The bot can take them too.
+
+- **Dash**: a burst of speed in the direction you look.
+- **Shockwave**: hurts and throws the bot if it is close and in sight.
+- **Cloak**: the bot loses you for five seconds, or until you shoot.
+- **Recall**: snaps you back to where you were about three seconds ago.
+
+## Feel
+
+- Damage numbers pop out of whatever you hit, the camera shakes with blasts, hits and hard landings, and spent casings hop out of the gun.
+- Sound is positional: the bot's shots, steps, portals and explosions get quieter with distance and pan left or right.
+- On phones there is aim assist (the camera slows near the bot and leans towards it while you fire or move) and vibration on hits and pickups. Both can be turned off.
+
 ## Random events
 
 Every so often an event is announced and then lasts a few seconds. It affects both fighters.
@@ -158,8 +182,15 @@ Every so often an event is announced and then lasts a few seconds. It affects bo
 - Each arena has its own palette, sky and lighting: Grid is a cool night, Stacks a warm dusk.
 - Surfaces are bevelled panels with glowing seams and outlines; the pieces that move wear hazard stripes.
 - A gradient sky with twinkling stars and a large planet, a skyline of lit towers beyond the walls, floor markings, drifting dust and corner light masts.
-- Real-time shadows on computers. Phones use cheaper materials and no shadows.
+- Three quality levels (Settings): Low uses cheap materials, half-resolution portal views and no antialiasing; Medium adds the full materials; High adds real-time shadows and sharper rendering. Phones start on Low, computers on High.
 - Events show in the scenery too: the lava floor glows and flows, the blackout dims everything but the glowing lines, fog swallows the sky.
+
+## Performance
+
+- Resolution adapts on its own: when frames come in slow the picture is drawn smaller, and it sharpens again when there is time to spare. If that is not enough, fewer portal views are drawn.
+- Portal views are rationed: none for portals too far to make out, and distant ones refresh every other frame.
+- Everything in the arena that never moves is drawn as one mesh per kind of surface, and the skyline as a single mesh.
+- The HUD only touches the page when a value changes, and the radar redraws every fourth frame.
 
 ## Sound
 
@@ -177,4 +208,5 @@ Everything is synthesized in the browser with WebAudio, with no audio files: wea
 - `src/world.js` — arenas, moving pieces, pads and collision
 - `src/audio.js` — synthesized effects and music
 - `fonts/` — Barlow and Barlow Condensed (SIL Open Font License)
+- `manifest.webmanifest`, `sw.js`, `icons/` — install and offline support
 - `vendor/` — Three.js r170 (MIT license)

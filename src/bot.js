@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { boxes, ARENA, rayBoxes } from './world.js';
 import { PH, LINKED } from './portals.js';
-import { sfx } from './audio.js';
+import { sfxAt } from './audio.js';
 import { WEAPONS, weaponIndex, buildWeapon, newInventory } from './weapons.js';
 import { HX, HY, moveAxis, depenetrate, jetpack } from './physics.js';
 import { makeFighter, animateFighter, holdWeapon } from './fighter.js';
@@ -47,7 +47,7 @@ export function rayFighter(o, d, maxT, pos) {
 // The opponent. It has the same body, physics, jetpack, inventory and buffs
 // as the player and has to collect its weapons from the pads too.
 export class Bot {
-  // ctx: { scene, player, pair, env, pads(), trace(o, d), tracer(a, b, color), burst(pos, color, n),
+  // ctx: { scene, player, pair, env, pads(), shockwave(pos, fromBot), trace(o, d), tracer(a, b, color), burst(pos, color, n),
   //        damagePlayer(n, from, weaponName), grenade(origin, dir), beforePortals(), canAct() }
   constructor(ctx) {
     this.ctx = ctx;
@@ -109,6 +109,9 @@ export class Bot {
     this.portalCd = 3 + Math.random() * 3;
     this.flash = 0; this.walk = 0; this.stuck = 0; this.hopT = 1;
     this.climbing = false; this.jetGo = true;
+    this.ability = null; // { id, charges } picked up from a pad
+    this.abilityCd = 2; this.dashT = 0; this.stepD = 0;
+    this.lastSeen = new THREE.Vector3(x, HY, -z);
     this.lastPos = this.pos.clone();
     this._hold(0);
   }
@@ -188,7 +191,8 @@ export class Bot {
   _chooseGoal() {
     const { player, env } = this.ctx;
     const me = this.pos;
-    let goal = { type: 'player', x: player.pos.x, z: player.pos.z };
+    const target = env.cloak > 0 ? this.lastSeen : player.pos;
+    let goal = { type: 'player', x: target.x, z: target.z };
     const pads = this.ctx.pads().filter((p) => p.ready);
     const nearest = (test, max = 99) => {
       let best = null, bd = max;
@@ -213,7 +217,8 @@ export class Bot {
       if (best >= 0) return { type: 'safe', x: (best % N) - ARENA + 0.5, z: ((best / N) | 0) - ARENA + 0.5, y: this.h[best] };
     }
     if (this.hp <= 45) pad = nearest((p) => p.kind === 'health');
-    if (!pad) pad = nearest((p) => p.kind === 'power', 22);
+    if (!pad) pad = nearest((p) => p.kind === 'power', 26);
+    if (!pad && !this.ability) pad = nearest((p) => p.kind === 'ability', 20);
     if (!pad) {
       const wanted = (p) => {
         const i = weaponIndex(p.kind);
@@ -265,8 +270,10 @@ export class Bot {
     const d = to.length();
     to.multiplyScalar(1 / (d || 1));
     const sight = this.ctx.env.sight;
+    // A cloaked player cannot be seen at all; it hunts where it last saw them.
+    if (this.ctx.env.cloak > 0) { this.los = false; this.aim = null; return; }
     this.los = d < sight && !rayBoxes(eye, to, d, true);
-    if (this.los) { this.aim = player.pos.clone(); return; }
+    if (this.los) { this.aim = player.pos.clone(); this.lastSeen.copy(player.pos); return; }
     this.aim = null;
     for (const P of LINKED) {
       // Where the player appears to be when seen through portal P.
@@ -311,7 +318,7 @@ export class Bot {
     if (!near) return false;
     this.ctx.tracer(eye, near, A.color.getHex());
     this.ctx.burst(near, A.color.getHex(), 20);
-    sfx.portal(1);
+    sfxAt('portal', this.pos, 1);
     if (Math.abs(A.center.y - PH / 2 - this.feet) < 0.5) this._startHop(A);
     return true;
   }
@@ -328,7 +335,7 @@ export class Bot {
     if (w.grenade) {
       base.y += range * 0.013; // lob it
       this.ctx.grenade(eye.addScaledVector(base, 0.7), base.normalize());
-      sfx.launch();
+      sfxAt('launch', this.pos);
       return;
     }
     const speed = Math.hypot(player.vel.x, player.vel.z);
@@ -346,7 +353,7 @@ export class Bot {
       if (r.hit) this.ctx.damagePlayer(dmg, this.pos, w.name);
       else if (r.point) this.ctx.burst(r.point, 0xff6a5a, 2);
     }
-    if (w.id === 'shotgun') sfx.shotgun(); else if (w.rail) sfx.rail(); else sfx.botShot();
+    if (w.id === 'shotgun') sfxAt('shotgun', this.pos); else if (w.rail) sfxAt('rail', this.pos); else sfxAt('botShot', this.pos);
   }
 
   _reloadTime(i) {
@@ -371,7 +378,7 @@ export class Bot {
       this.alive = false;
       this.mesh.visible = false;
       this.ctx.burst(this.pos, 0xff5a4a, 60);
-      sfx.kill();
+      sfxAt('kill', this.pos);
       return true;
     }
     return false;
@@ -485,7 +492,8 @@ export class Bot {
       this.stuck = 0; this.lastPos.copy(this.pos);
     }
     const want = d > 0.05 && (active || this.hop) ? speed : 0;
-    const grip = env.ice && this.onGround ? 1.3 : (this.onGround || !physics ? 9 : 3);
+    this.dashT -= dt;
+    const grip = this.dashT > 0 ? 0 : env.ice && this.onGround ? 1.3 : (this.onGround || !physics ? 9 : 3);
     const k = 1 - Math.exp(-grip * dt);
     this.vel.x += ((d ? dx / d : 0) * want - this.vel.x) * k;
     this.vel.z += ((d ? dz / d : 0) * want - this.vel.z) * k;
@@ -518,7 +526,7 @@ export class Bot {
         this.hop = null; this.hopCd = 2;
         this.losCd = 0;
         this.ctx.burst(this.pos, D.color.getHex(), 12);
-        sfx.teleport();
+        sfxAt('teleport', this.pos);
       }
     }
     // Stepping on a linked floor portal drops it out of the other end.
@@ -532,7 +540,7 @@ export class Bot {
         this.vel.set(0, 0, 0);
         this.hopCd = 2.5; this.losCd = 0;
         this.ctx.burst(this.pos, D.color.getHex(), 14);
-        sfx.teleport();
+        sfxAt('teleport', this.pos);
         break;
       }
     }
@@ -570,11 +578,31 @@ export class Bot {
           this._shoot(w);
         }
       }
+      // Abilities from the pads: a shockwave when crowded, a dash to close in.
+      this.abilityCd -= dt;
+      if (this.ability && this.abilityCd <= 0) {
+        const near = this.pos.distanceTo(player.pos);
+        let used = false;
+        if (this.ability.id === 'shockwave') {
+          if (near < 5.5 && this.los) { this.ctx.shockwave(this.pos, true); used = true; }
+        } else if (fighting && this.los && dist > 15 && this.onGround) {
+          // dash, cloak and recall all work as a dash for the bot
+          this.vel.x = dx0 / dist * 30; this.vel.z = dz0 / dist * 30;
+          this.dashT = 0.2;
+          this.ctx.burst(this.pos, 0xffffff, 16, 4);
+          sfxAt('dash', this.pos);
+          used = true;
+        }
+        if (used) {
+          this.abilityCd = 5;
+          if (--this.ability.charges <= 0) this.ability = null;
+        }
+      }
       // A punch when the player is right on top of it.
       if (this.meleeCd <= 0 && this.pos.distanceTo(player.pos) < 2.0 && this.los) {
         this.meleeCd = 1.1;
         this.ctx.burst(_a.copy(this.pos).lerp(player.pos, 0.6), 0xffffff, 14, 4);
-        sfx.punch();
+        sfxAt('punch', this.pos);
         this.ctx.damagePlayer(30 * this.diff.dmg * (this.fx.quad > 0 ? 2 : 1), this.pos, 'Fists');
       }
     }
@@ -590,6 +618,11 @@ export class Bot {
 
     // ----- visuals -----
     const hs = Math.hypot(this.vel.x, this.vel.z);
+    // Footsteps you can hear coming.
+    if (this.onGround) {
+      this.stepD += hs * dt;
+      if (this.stepD > 2.1) { this.stepD = 0; sfxAt('botStep', this.pos); }
+    }
     this.walk += hs * dt * 2.2;
     m.position.copy(this.pos);
     m.rotation.y = this.yaw;

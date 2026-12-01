@@ -95,36 +95,3 @@ export function buildWeapon(id) {
   g.userData = { mag, slide, magRest: mag.position.clone(), slideRest: slide.position.clone(), id };
   return g;
 }
-
-// First-person fists: two mittens held up like a boxer's guard, with
-// knuckles, a thumb, a soft cuff and a bit of forearm.
-// Returns { group, left, right, material (mitten), arm (sleeve) }.
-export function buildFists(color, armColor) {
-  const group = new THREE.Group();
-  const material = new THREE.MeshLambertMaterial({ color });
-  const arm = new THREE.MeshLambertMaterial({ color: armColor });
-  const cuff = new THREE.MeshLambertMaterial({ color: 0xfff3e2 });
-  const sphere = (r, x, y, z, m, sx = 1, sy = 1, sz = 1, parent) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m);
-    mesh.position.set(x, y, z);
-    mesh.scale.set(sx, sy, sz);
-    parent.add(mesh);
-  };
-  const make = (side) => {
-    const hand = new THREE.Group();
-    sphere(0.058, 0, 0, 0, material, 1.05, 0.92, 1.2, hand); // mitten
-    for (let k = -1; k <= 1; k++) sphere(0.021, k * 0.03, 0.034, -0.045, material, 1, 1, 1, hand); // knuckles
-    sphere(0.027, -side * 0.052, -0.005, -0.02, material, 0.9, 1, 1.3, hand); // thumb, on the inside
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.05, 14), cuff);
-    band.rotation.x = Math.PI / 2;
-    band.position.z = 0.075;
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.046, 0.2, 10), arm);
-    sleeve.rotation.x = Math.PI / 2;
-    sleeve.position.z = 0.2;
-    hand.add(band, sleeve);
-    hand.userData.side = side;
-    group.add(hand);
-    return hand;
-  };
-  return { group, left: make(-1), right: make(1), material, arm };
-}

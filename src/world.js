@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
 // Half the arena side (playable area: -ARENA..ARENA on X and Z).
-export const ARENA = 28;
+export const ARENA = 42;
+// The layouts below are drawn on a 56 m square and stretched to the real arena.
+const K = ARENA / 28;
 
 // All level collision is axis-aligned boxes: { min, max, mesh, floor, mover }.
 // The array is refilled in place whenever an arena is loaded.
@@ -156,16 +158,68 @@ function addBox(x0, y0, z0, x1, y1, z1, kind, extra = {}) {
   }
   const mesh = new THREE.Mesh(geo, material(kind));
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  if (!low) { mesh.receiveShadow = true; mesh.castShadow = !extra.floor; }
+  mesh.receiveShadow = true;
+  mesh.castShadow = !extra.floor;
   if (!extra.floor) {
     // A thin glowing outline along every edge.
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMaterial(theme.kinds[kind].line)));
   }
   group.add(mesh);
-  const b = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), mesh, ...extra };
+  const b = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), mesh, kind, ...extra };
   boxes.push(b);
   return b;
 }
+// Joins several geometries, each shifted by its own offset, into one.
+function mergeGeometries(items, attrs) {
+  const out = new THREE.BufferGeometry();
+  for (const name of attrs) {
+    const size = name === 'uv' ? 2 : 3;
+    const total = items.reduce((n, it) => n + it.geo.attributes[name].count, 0);
+    const arr = new Float32Array(total * size);
+    let o = 0;
+    for (const it of items) {
+      const src = it.geo.attributes[name].array;
+      if (name === 'position') {
+        for (let i = 0; i < src.length; i += 3) { arr[o++] = src[i] + it.x; arr[o++] = src[i + 1] + it.y; arr[o++] = src[i + 2] + it.z; }
+      } else { arr.set(src, o); o += src.length; }
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  return out;
+}
+// Everything that never moves is drawn as one mesh per kind of surface (and
+// one set of outlines), instead of one draw per box. With every portal view
+// drawing the arena again, that adds up.
+let merged = [];
+function mergeStatics() {
+  const byKind = {};
+  for (const b of boxes) {
+    if (b.mover) continue;
+    const m = b.mesh, p = m.position;
+    const k = byKind[b.kind] || (byKind[b.kind] = { faces: [], edges: [] });
+    const flat = m.geometry.toNonIndexed();
+    k.faces.push({ geo: flat, x: p.x, y: p.y, z: p.z });
+    if (m.children[0]) k.edges.push({ geo: m.children[0].geometry, x: p.x, y: p.y, z: p.z });
+    m.geometry.dispose();
+    group.remove(m);
+    b.mesh = null;
+  }
+  for (const kind of Object.keys(byKind)) {
+    const k = byKind[kind];
+    const mesh = new THREE.Mesh(mergeGeometries(k.faces, ['position', 'normal', 'uv']), material(kind));
+    mesh.receiveShadow = true;
+    mesh.castShadow = kind !== 'floor';
+    group.add(mesh);
+    merged.push(mesh);
+    if (k.edges.length) {
+      const lines = new THREE.LineSegments(mergeGeometries(k.edges, ['position']), edgeMaterial(theme.kinds[kind].line));
+      group.add(lines);
+      merged.push(lines);
+    }
+    for (const it of [...k.faces, ...k.edges]) it.geo.dispose();
+  }
+}
+
 // A box that travels by (dx, dy, dz) when the arena shifts. Rising pieces
 // are built sunk into the floor so nothing is left hanging. Returns its index.
 function addMover(x0, y0, z0, x1, y1, z1, dx, dy, dz) {
@@ -184,29 +238,32 @@ function shell() {
 }
 
 // Pads: { kind, p: [x, y, z], on } where y is the surface height and `on` is
-// the mover the pad rides, if any. Kinds: a weapon id, 'health' or 'power'.
+// the mover the pad rides, if any. Kinds: a weapon id, 'health', 'power' or
+// 'ability'.
+const B = (x0, y0, z0, x1, y1, z1, kind, extra) => addBox(x0 * K, y0, z0 * K, x1 * K, y1, z1 * K, kind, extra);
+const M = (x0, y0, z0, x1, y1, z1, dx, dy, dz) => addMover(x0 * K, y0, z0 * K, x1 * K, y1, z1 * K, dx * K, dy, dz * K);
 const ARENAS = [
   {
     name: 'Grid',
     build() {
       shell();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(sx * 9 - 1.5, 0, sz * 9 - 1.5, sx * 9 + 1.5, 5, sz * 9 + 1.5, 'block');
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(sx * 9 - 1.5, 0, sz * 9 - 1.5, sx * 9 + 1.5, 5, sz * 9 + 1.5, 'block');
       // Two long walls slide, two stay.
-      addMover(-21, 0, -15, -10, 4.5, -14, 6, 0, 0);
-      addMover(10, 0, 14, 21, 4.5, 15, -6, 0, 0);
-      addBox(-15, 0, 8, -14, 4.5, 19, 'block');
-      addBox(14, 0, -19, 15, 4.5, -8, 'block');
+      M(-21, 0, -15, -10, 4.5, -14, 6, 0, 0);
+      M(10, 0, 14, 21, 4.5, 15, -6, 0, 0);
+      B(-15, 0, 8, -14, 4.5, 19, 'block');
+      B(14, 0, -19, 15, 4.5, -8, 'block');
       // Four covers grow into walls tall enough for portals; four stay low.
-      for (const [x, z] of [[0, -15], [0, 15], [-17, 0], [17, 0]]) addMover(x - 1.2, -2, z - 1.2, x + 1.2, 1.2, z + 1.2, 0, 2, 0);
-      for (const [x, z] of [[-6, 20], [6, -20], [20, 6], [-20, -6]]) addBox(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
+      for (const [x, z] of [[0, -15], [0, 15], [-17, 0], [17, 0]]) M(x - 1.2, -2, z - 1.2, x + 1.2, 1.2, z + 1.2, 0, 2, 0);
+      for (const [x, z] of [[-6, 20], [6, -20], [20, 6], [-20, -6]]) B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
       // The central platform rises, taking its weapon with it.
-      const centre = addMover(-3, -2, -3, 3, 1, 3, 0, 2, 0);
+      const centre = M(-3, -2, -3, 3, 1, 3, 0, 2, 0);
       // Overhead slabs between the pillars: their undersides are the ceilings.
-      addBox(-7.5, 5, -10.5, 7.5, 5.6, -7.5, 'deck');
-      addBox(-7.5, 5, 7.5, 7.5, 5.6, 10.5, 'deck');
+      B(-7.5, 5, -10.5, 7.5, 5.6, -7.5, 'deck');
+      B(-7.5, 5, 7.5, 7.5, 5.6, 10.5, 'deck');
       // High platforms in two corners.
-      addBox(20, 0, 20, ARENA, 3.2, ARENA, 'deck');
-      addBox(-ARENA, 0, -ARENA, -20, 3.2, -20, 'deck');
+      B(20, 0, 20, 28, 3.2, 28, 'deck');
+      B(-28, 0, -28, -20, 3.2, -20, 'deck');
       arena.spawn = { player: [0, 22], bot: [0, -22] };
       arena.pads = [
         { kind: 'rifle', p: [-22, 0, 10] }, { kind: 'rifle', p: [22, 0, -10] },
@@ -215,6 +272,7 @@ const ARENAS = [
         { kind: 'rail', p: [24, 3.2, 24] },
         { kind: 'health', p: [-24, 3.2, -24] }, { kind: 'health', p: [-12, 0, 0] }, { kind: 'health', p: [12, 0, 0] },
         { kind: 'power', p: [5, 0, 9] }, { kind: 'power', p: [-5, 0, -9] },
+        { kind: 'ability', p: [14, 0, 22] }, { kind: 'ability', p: [-14, 0, -22] },
       ];
     },
   },
@@ -224,27 +282,27 @@ const ARENAS = [
     name: 'Stacks',
     build() {
       shell();
-      addBox(-7, 0, -7, 7, 1.2, 7, 'deck');
-      addBox(-4.5, 0, -4.5, 4.5, 2.4, 4.5, 'deck');
-      const top = addMover(-2, -2, -2, 2, 3.6, 2, 0, 2, 0);
+      B(-7, 0, -7, 7, 1.2, 7, 'deck');
+      B(-4.5, 0, -4.5, 4.5, 2.4, 4.5, 'deck');
+      const top = M(-2, -2, -2, 2, 3.6, 2, 0, 2, 0);
       // Corner terraces with steps up to them.
-      addBox(18, 0, 18, ARENA, 3.2, ARENA, 'deck');
-      addBox(14, 0, 20, 18, 1.1, 26, 'cover');
-      addBox(16, 0, 20, 18, 2.2, 26, 'cover');
-      addBox(-ARENA, 0, -ARENA, -18, 3.2, -18, 'deck');
-      addBox(-18, 0, -26, -14, 1.1, -20, 'cover');
-      addBox(-18, 0, -26, -16, 2.2, -20, 'cover');
+      B(18, 0, 18, 28, 3.2, 28, 'deck');
+      B(14, 0, 20, 18, 1.1, 26, 'cover');
+      B(16, 0, 20, 18, 2.2, 26, 'cover');
+      B(-28, 0, -28, -18, 3.2, -18, 'deck');
+      B(-18, 0, -26, -14, 1.1, -20, 'cover');
+      B(-18, 0, -26, -16, 2.2, -20, 'cover');
       // Tall pillars in the other corners.
-      addBox(-22, 0, 16, -18, 6, 20, 'block');
-      addBox(18, 0, -20, 22, 6, -16, 'block');
+      B(-22, 0, 16, -18, 6, 20, 'block');
+      B(18, 0, -20, 22, 6, -16, 'block');
       // Side walls that slide along the arena.
-      addMover(-17, 0, -8, -16, 4.5, 4, 0, 0, 8);
-      addMover(16, 0, -4, 17, 4.5, 8, 0, 0, -8);
+      M(-17, 0, -8, -16, 4.5, 4, 0, 0, 8);
+      M(16, 0, -4, 17, 4.5, 8, 0, 0, -8);
       // Bridges overhead.
-      addBox(-15, 5.4, -1.5, -4.5, 6, 1.5, 'deck');
-      addBox(4.5, 5.4, -1.5, 15, 6, 1.5, 'deck');
-      for (const [x, z] of [[-10, 16], [10, -16], [10, 16], [-10, -16]]) addBox(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
-      for (const [x, z] of [[0, 14], [0, -14]]) addMover(x - 1.6, -2, z - 1.2, x + 1.6, 1.2, z + 1.2, 0, 2, 0);
+      B(-15, 5.4, -1.5, -4.5, 6, 1.5, 'deck');
+      B(4.5, 5.4, -1.5, 15, 6, 1.5, 'deck');
+      for (const [x, z] of [[-10, 16], [10, -16], [10, 16], [-10, -16]]) B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
+      for (const [x, z] of [[0, 14], [0, -14]]) M(x - 1.6, -2, z - 1.2, x + 1.6, 1.2, z + 1.2, 0, 2, 0);
       arena.spawn = { player: [0, 24], bot: [0, -24] };
       arena.pads = [
         { kind: 'rifle', p: [-23, 0, 6] }, { kind: 'rifle', p: [23, 0, -6] },
@@ -253,6 +311,7 @@ const ARENAS = [
         { kind: 'rail', p: [0, 3.6, 0], on: top },
         { kind: 'health', p: [-23, 3.2, -23] }, { kind: 'health', p: [0, 1.2, 5.8] }, { kind: 'health', p: [0, 1.2, -5.8] },
         { kind: 'power', p: [23, 0, 8] }, { kind: 'power', p: [-23, 0, -8] },
+        { kind: 'ability', p: [-11, 0, 0] }, { kind: 'ability', p: [11, 0, 0] },
       ];
     },
   },
@@ -323,16 +382,17 @@ function floorDecal(color) {
   const m = (v) => (v + ARENA) / (ARENA * 2) * S; // metres -> pixels
   g.strokeStyle = color; g.fillStyle = color; g.lineCap = 'butt';
   g.globalAlpha = 0.9; g.lineWidth = 5;
-  g.strokeRect(m(-26.6), m(-26.6), m(26.6) - m(-26.6), m(26.6) - m(-26.6));
+  const E = ARENA - 1.6;
+  g.strokeRect(m(-E), m(-E), m(E) - m(-E), m(E) - m(-E));
   g.globalAlpha = 0.55; g.lineWidth = 3;
-  for (const r of [5.2, 12, 12.6]) { g.beginPath(); g.arc(S / 2, S / 2, r / (ARENA * 2) * S, 0, 6.283); g.stroke(); }
+  for (const r of [7.8, 18, 18.9]) { g.beginPath(); g.arc(S / 2, S / 2, r / (ARENA * 2) * S, 0, 6.283); g.stroke(); }
   g.setLineDash([18, 14]);
-  g.beginPath(); g.moveTo(m(-26.6), S / 2); g.lineTo(m(26.6), S / 2); g.moveTo(S / 2, m(-26.6)); g.lineTo(S / 2, m(26.6)); g.stroke();
+  g.beginPath(); g.moveTo(m(-E), S / 2); g.lineTo(m(E), S / 2); g.moveTo(S / 2, m(-E)); g.lineTo(S / 2, m(E)); g.stroke();
   g.setLineDash([]);
   // corner brackets
   g.globalAlpha = 0.9; g.lineWidth = 7;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    g.beginPath(); g.moveTo(m(sx * 24.5), m(sz * 21)); g.lineTo(m(sx * 24.5), m(sz * 24.5)); g.lineTo(m(sx * 21), m(sz * 24.5)); g.stroke();
+    g.beginPath(); g.moveTo(m(sx * (E - 3)), m(sz * (E - 8))); g.lineTo(m(sx * (E - 3)), m(sz * (E - 3))); g.lineTo(m(sx * (E - 8)), m(sz * (E - 3))); g.stroke();
   }
   // spawn marks: chevrons pointing into the arena
   for (const [sx, sz] of [arena.spawn.player, arena.spawn.bot]) {
@@ -347,6 +407,7 @@ function floorDecal(color) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  tex.generateMipmaps = true;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2, ARENA * 2), new THREE.MeshBasicMaterial({
     map: tex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
@@ -365,22 +426,23 @@ function skyline(color) {
     if (Math.random() < 0.2) { g.fillStyle = color; g.globalAlpha = 0.2 + Math.random() * 0.45; g.fillRect(x, y, 6, 8); }
   }
   const tex = toTexture(c);
-  const mat = new THREE.MeshBasicMaterial({ map: tex });
-  const out = new THREE.Group();
+  const items = [];
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let i = 0; i < 44; i++) {
-    const a = i / 44 * 6.283 + rnd() * 0.1, r = 46 + rnd() * 34;
-    const w = 6 + rnd() * 9, h = 14 + rnd() * 40;
+    const a = i / 44 * 6.283 + rnd() * 0.1, r = ARENA * 1.6 + rnd() * 46;
+    const w = 8 + rnd() * 12, h = 16 + rnd() * 50;
     const geo = new THREE.BoxGeometry(w, h, w);
     const uv = geo.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w / 6, uv.getY(k) * h / 6);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r);
-    mesh.rotation.y = rnd() * 3;
-    out.add(mesh);
+    geo.rotateY(rnd() * 3);
+    items.push({ geo: geo.toNonIndexed(), x: Math.cos(a) * r, y: h / 2 - 2, z: Math.sin(a) * r });
+    geo.dispose();
   }
-  return out;
+  // one mesh for the whole skyline
+  const mesh = new THREE.Mesh(mergeGeometries(items, ['position', 'uv']), new THREE.MeshBasicMaterial({ map: tex }));
+  for (const it of items) it.geo.dispose();
+  return mesh;
 }
 
 function buildDecor() {
@@ -423,21 +485,21 @@ export function initWorld(sc, opts = {}) {
   const add = (l) => { scene.add(l); lights.push({ light: l, base: l.intensity }); return l; };
   hemi = add(new THREE.HemisphereLight(0x9db4ff, 0x241c3a, low ? 1.9 : 1.5));
   sun = add(new THREE.DirectionalLight(0xffffff, low ? 1.7 : 2.4));
-  sun.position.set(24, 44, 16);
-  if (!low) {
-    sun.castShadow = true;
+  sun.position.set(36, 62, 24);
+  {
+    sun.castShadow = !low;
     sun.shadow.mapSize.set(2048, 2048);
     const sc2 = sun.shadow.camera;
-    sc2.left = -42; sc2.right = 42; sc2.top = 42; sc2.bottom = -42; sc2.near = 5; sc2.far = 110;
+    sc2.left = -64; sc2.right = 64; sc2.top = 64; sc2.bottom = -64; sc2.near = 5; sc2.far = 170;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
   }
-  for (const x of [-20, 20]) for (const z of [-20, 20]) {
-    const l = add(new THREE.PointLight(0xffffff, 300, 46, 2));
-    l.position.set(x, 7.5, z);
+  for (const x of [-30, 30]) for (const z of [-30, 30]) {
+    const l = add(new THREE.PointLight(0xffffff, 620, 70, 2));
+    l.position.set(x, 9, z);
     lamps.push(l);
   }
-  sky = new THREE.Mesh(new THREE.SphereGeometry(190, 32, 16), new THREE.ShaderMaterial({
+  sky = new THREE.Mesh(new THREE.SphereGeometry(215, 32, 16), new THREE.ShaderMaterial({
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uPlanet: { value: new THREE.Color() },
@@ -469,14 +531,17 @@ export function initWorld(sc, opts = {}) {
   motes.frustumCulled = false;
   scene.add(motes);
   scene.background = new THREE.Color(0x05070d);
-  scene.fog = new THREE.Fog(0x0a1026, 40, 110);
+  scene.fog = new THREE.Fog(0x0a1026, 60, 165);
 }
 
 export function loadArena(i) {
   for (const b of boxes) {
+    if (!b.mesh) continue;
     group.remove(b.mesh);
     b.mesh.traverse((n) => { if (n.geometry) n.geometry.dispose(); });
   }
+  for (const m of merged) { group.remove(m); m.geometry.dispose(); }
+  merged = [];
   boxes.length = 0;
   arena.movers = [];
   arena.index = i;
@@ -484,6 +549,9 @@ export function loadArena(i) {
   arena.shift = 0;
   theme = THEMES[i % THEMES.length];
   ARENAS[i].build();
+  mergeStatics();
+  arena.pads = arena.pads.map((p) => ({ ...p, p: [p.p[0] * K, p.p[1], p.p[2] * K] }));
+  arena.spawn = { player: arena.spawn.player.map((v) => v * K), bot: arena.spawn.bot.map((v) => v * K) };
   // Dress the place to match.
   arena.fogColor.set(theme.fog);
   scene.fog.color.set(theme.fog);
@@ -494,6 +562,16 @@ export function loadArena(i) {
   u.uTop.value.set(theme.skyTop); u.uHor.value.set(theme.skyHorizon); u.uPlanet.value.set(theme.planet);
   motes.material.color.set(theme.glow);
   buildDecor();
+}
+
+// Graphics quality. `cheap` swaps the surfaces to simpler materials (takes
+// effect the next time an arena is loaded); `shadows` turns the sun's shadow on or off.
+export function setWorldQuality(cheap, shadows) {
+  if (cheap !== low) {
+    low = cheap;
+    for (const k of Object.keys(matCache)) { matCache[k].dispose(); delete matCache[k]; }
+  }
+  sun.castShadow = shadows;
 }
 
 // Per-frame scenery animation.

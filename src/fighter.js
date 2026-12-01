@@ -7,53 +7,78 @@ import * as THREE from 'three';
 // result. Colour is painted per vertex, so the whole creature takes the
 // colours picked in the locker. Walking, floppy ears and a wave are morphs of
 // that same skin. Only the eyes, nose and mouth sit on top, like a face on a
-// plush toy.
+// plush toy. The first-person paws are built the same way.
 //
 // Local -Z is forward. The origin is the middle of the standing body.
 
-const C0 = [0, -0.08, 0]; // the skin is sampled along rays from this point
-const SEG_W = 112, SEG_H = 72;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 // Colour classes of the skin.
 const FUR = 0, LIGHT = 1, ACCENT = 2, PINK = 3, DARK = 4;
 
-// The soft shapes that make up a fighter in a given pose.
-// pose: { l, r: each foot forward (+) or back (-), ears: 0..1 swept back, wave: 0..1 }
-function shapes(grumpy, pose) {
+// ---------------------------------------------------------------------------
+// Soft shapes
+// ---------------------------------------------------------------------------
+// A list of shapes, each with a bounding sphere so far-away ones are skipped.
+function shapeList() {
   const P = [];
-  const ball = (c, r, cls, k = 0.12, s = null, body = false) => P.push({ t: 0, c, r, s, cls, k, body });
-  const cone = (a, b, ra, rb, cls, k = 0.12, tag = '') => P.push({ t: 1, a, b, ra, rb, cls, k, tag });
-  ball([0, -0.12, 0], 0.56, FUR, 0.12, [1, 0.95, 0.97], true); // body
+  const add = (p, bc, br) => { p.bc = bc; p.br = br + p.k; P.push(p); return p; };
+  return {
+    P,
+    ball: (c, r, cls, k = 0.12, s = null) => add({ t: 0, c, r, s, cls, k }, c, r * (s ? Math.max(s[0], s[1], s[2]) : 1)),
+    cone: (a, b, ra, rb, cls, k = 0.12, tag = '') => add({ t: 1, a, b, ra, rb, cls, k, tag },
+      lerp3(a, b, 0.5), Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2 + Math.max(ra, rb)),
+    ring: (c, R, r, cls, k) => add({ t: 2, c, R, r, cls, k }, c, R + r), // a torus lying flat
+    box: (c, h, r, cls, k) => add({ t: 3, c, h, r, cls, k }, c, Math.hypot(h[0], h[1], h[2]) + r),
+  };
+}
+
+// The shapes that make up a fighter in a given pose.
+// pose: { l, r: each foot forward (+) or back (-), ears: 0..1 swept back, wave: 0..1 }
+function fighterShapes(grumpy, pose) {
+  const S = shapeList();
+  S.ball([0, -0.12, 0], 0.56, FUR, 0.12, [1, 0.95, 0.97]).body = true;
   for (const sx of [-1, 1]) {
-    ball([sx * 0.3, -0.2, -0.34], 0.2, FUR, 0.2, null, true); // chubby cheeks
+    S.ball([sx * 0.3, -0.2, -0.34], 0.2, FUR, 0.2).body = true; // chubby cheeks
     const e = pose.ears;
-    if (grumpy) cone([sx * 0.2, 0.28, 0], [sx * 0.45, 0.8 - 0.07 * e, 0.3 * e], 0.17, 0.03, FUR, 0.1, 'ear');
-    else cone([sx * 0.17, 0.3, 0.02], [sx * 0.36, 0.9 - 0.1 * e, 0.04 + 0.34 * e], 0.108, 0.095, FUR, 0.1, 'ear');
+    if (grumpy) S.cone([sx * 0.2, 0.28, 0], [sx * 0.45, 0.8 - 0.07 * e, 0.3 * e], 0.17, 0.03, FUR, 0.1, 'ear');
+    else S.cone([sx * 0.17, 0.3, 0.02], [sx * 0.36, 0.9 - 0.1 * e, 0.04 + 0.34 * e], 0.108, 0.095, FUR, 0.1, 'ear');
     // feet, with a toe
     const leg = sx < 0 ? pose.l : pose.r;
     const f = [sx * 0.2, -0.72 + 0.05 * Math.abs(leg), -0.04 - 0.17 * leg];
-    cone(f, [f[0], f[1] - 0.02, f[2] - 0.14], 0.15, 0.12, ACCENT, 0.1);
+    S.cone(f, [f[0], f[1] - 0.02, f[2] - 0.14], 0.15, 0.12, ACCENT, 0.1);
   }
   // paws: the left one swings (and can wave), the right one holds the weapon
   const swing = (pose.r - pose.l) * 0.06;
-  cone([-0.44, -0.12, -0.05], lerp3([-0.68, -0.22, -0.1 + swing], [-0.7, 0.2, -0.08], pose.wave), 0.1, 0.108, FUR, 0.1, 'arm');
-  cone([0.44, -0.12, -0.05], [0.62, -0.2, -0.3], 0.1, 0.108, FUR, 0.1, 'arm');
-  if (grumpy) cone([0, -0.4, 0.48], [0, -0.16, 0.9], 0.11, 0.02, ACCENT, 0.1); // spiky tail
-  else ball([0, -0.42, 0.56], 0.165, LIGHT, 0.08); // puff tail
+  S.cone([-0.44, -0.12, -0.05], lerp3([-0.68, -0.22, -0.1 + swing], [-0.7, 0.2, -0.08], pose.wave), 0.1, 0.108, FUR, 0.1, 'arm');
+  S.cone([0.44, -0.12, -0.05], [0.62, -0.2, -0.3], 0.1, 0.108, FUR, 0.1, 'arm');
+  if (grumpy) S.cone([0, -0.4, 0.48], [0, -0.16, 0.9], 0.11, 0.02, ACCENT, 0.1); // spiky tail
+  else S.ball([0, -0.42, 0.56], 0.165, LIGHT, 0.08); // puff tail
   // scarf: a band round the body with a knot at the front
-  P.push({ t: 2, c: [0, -0.37, 0], R: 0.465, r: 0.085, cls: ACCENT, k: 0.04 });
-  ball([0.27, -0.4, -0.41], 0.115, ACCENT, 0.04);
+  S.ring([0, -0.37, 0], 0.465, 0.085, ACCENT, 0.04);
+  S.ball([0.27, -0.4, -0.41], 0.115, ACCENT, 0.04);
   // jetpack on the back
-  P.push({ t: 3, c: [0, -0.02, 0.5], h: [0.15, 0.13, 0.07], r: 0.045, cls: ACCENT, k: 0.05 });
+  S.box([0, -0.02, 0.5], [0.15, 0.13, 0.07], 0.045, ACCENT, 0.05);
   if (!grumpy) {
     // a sprout between the ears
-    cone([0, 0.36, -0.02], [0, 0.6, -0.06], 0.05, 0.04, ACCENT, 0.05);
-    ball([-0.07, 0.64, -0.07], 0.085, ACCENT, 0.04, [1.2, 0.6, 0.9]);
-    ball([0.08, 0.66, -0.07], 0.085, ACCENT, 0.04, [1.2, 0.6, 0.9]);
+    S.cone([0, 0.36, -0.02], [0, 0.6, -0.06], 0.05, 0.04, ACCENT, 0.05);
+    S.ball([-0.07, 0.64, -0.07], 0.085, ACCENT, 0.04, [1.2, 0.6, 0.9]);
+    S.ball([0.08, 0.66, -0.07], 0.085, ACCENT, 0.04, [1.2, 0.6, 0.9]);
   }
-  return P;
+  return S.P;
+}
+
+// A first-person paw: mitten, knuckles, thumb, a cuff and some forearm.
+// `side` is +1 for the right hand. -Z is where the knuckles point.
+function pawShapes(side) {
+  const S = shapeList();
+  S.ball([0, 0, -0.03], 0.062, LIGHT, 0.03, [1.1, 0.92, 1.25]);
+  for (let k = -1; k <= 1; k++) S.ball([k * 0.033, 0.036 - Math.abs(k) * 0.006, -0.082], 0.027, LIGHT, 0.022);
+  S.cone([-side * 0.05, -0.008, -0.02], [-side * 0.078, 0.002, -0.07], 0.03, 0.026, LIGHT, 0.03); // thumb, on the inside
+  S.ball([0, 0, 0.062], 0.07, ACCENT, 0.012, [1, 1, 0.42]); // cuff
+  S.cone([0, 0, 0.08], [0, -0.015, 0.34], 0.046, 0.052, FUR, 0.02);
+  return S.P;
 }
 
 // Distance from a point to one shape; also leaves how far along a cone it is in `along`.
@@ -61,8 +86,9 @@ let along = 0;
 function dist(p, x, y, z) {
   if (p.t === 0) {
     const dx = x - p.c[0], dy = y - p.c[1], dz = z - p.c[2];
-    if (!p.s) return Math.hypot(dx, dy, dz) - p.r;
-    return (Math.hypot(dx / p.s[0], dy / p.s[1], dz / p.s[2]) - p.r) * Math.min(p.s[0], p.s[1], p.s[2]);
+    if (!p.s) return Math.sqrt(dx * dx + dy * dy + dz * dz) - p.r;
+    const ex = dx / p.s[0], ey = dy / p.s[1], ez = dz / p.s[2];
+    return (Math.sqrt(ex * ex + ey * ey + ez * ez) - p.r) * Math.min(p.s[0], p.s[1], p.s[2]);
   }
   if (p.t === 1) {
     const ax = p.a[0], ay = p.a[1], az = p.a[2];
@@ -70,62 +96,114 @@ function dist(p, x, y, z) {
     const px = x - ax, py = y - ay, pz = z - az;
     const t = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)));
     along = t;
-    return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (p.ra + (p.rb - p.ra) * t);
+    const ex = px - bx * t, ey = py - by * t, ez = pz - bz * t;
+    return Math.sqrt(ex * ex + ey * ey + ez * ez) - (p.ra + (p.rb - p.ra) * t);
   }
   if (p.t === 2) {
     const dx = x - p.c[0], dy = y - p.c[1], dz = z - p.c[2];
-    return Math.hypot(Math.hypot(dx, dz) - p.R, dy) - p.r;
+    const q = Math.sqrt(dx * dx + dz * dz) - p.R;
+    return Math.sqrt(q * q + dy * dy) - p.r;
   }
   const qx = Math.abs(x - p.c[0]) - p.h[0], qy = Math.abs(y - p.c[1]) - p.h[1], qz = Math.abs(z - p.c[2]) - p.h[2];
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - p.r;
 }
-// All the shapes melted together.
+// All the shapes melted together. A shape too far away to matter is skipped.
 function field(P, x, y, z) {
   let d = dist(P[0], x, y, z);
   for (let i = 1; i < P.length; i++) {
-    const b = dist(P[i], x, y, z), k = P[i].k;
+    const p = P[i];
+    const bx = x - p.bc[0], by = y - p.bc[1], bz = z - p.bc[2];
+    const reach = d + p.br;
+    if (reach < 0 || bx * bx + by * by + bz * bz > reach * reach) continue;
+    const b = dist(p, x, y, z), k = p.k;
     const h = Math.max(k - Math.abs(d - b), 0) / k;
     d = Math.min(d, b) - h * h * k * 0.25;
   }
   return d;
 }
-// Where the skin is along a direction from C0: the outermost surface.
-function reach(P, dx, dy, dz) {
-  let hi = 1.32, lo = 0;
-  for (let r = 1.28; r > 0; r -= 0.05) {
-    if (field(P, C0[0] + dx * r, C0[1] + dy * r, C0[2] + dz * r) < 0) { lo = r; break; }
-    hi = r;
-  }
-  for (let i = 0; i < 11; i++) {
-    const mid = (lo + hi) / 2;
-    if (field(P, C0[0] + dx * mid, C0[1] + dy * mid, C0[2] + dz * mid) < 0) lo = mid; else hi = mid;
-  }
-  return (lo + hi) / 2;
+function gradient(P, x, y, z, out, o) {
+  const E = 0.003;
+  const nx = field(P, x + E, y, z) - field(P, x - E, y, z);
+  const ny = field(P, x, y + E, z) - field(P, x, y - E, z);
+  const nz = field(P, x, y, z + E) - field(P, x, y, z - E);
+  const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+  out[o] = nx / l; out[o + 1] = ny / l; out[o + 2] = nz / l;
 }
-// Wraps the unit directions `dirs` around the shapes: positions and normals.
-// `like` is an earlier wrap of a similar pose: wherever the skin has not
-// moved, its result is reused instead of being searched for again.
-function wrap(P, dirs, like = null) {
-  const n = dirs.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), E = 0.004;
+
+// ---------------------------------------------------------------------------
+// Wrapping a mesh round the shapes
+// ---------------------------------------------------------------------------
+// Starts from a sphere of W x H segments centred on `c0`. Every vertex walks
+// in along its ray until it meets the skin, then the vertices are evened out
+// over the surface so thin parts (ears, tails) get their share of triangles.
+function wrap(P, c0, W, H, dirs) {
+  const n = dirs.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    if (like && Math.abs(field(P, like.pos[i * 3], like.pos[i * 3 + 1], like.pos[i * 3 + 2])) < 2e-4) {
-      for (let k = 0; k < 3; k++) { pos[i * 3 + k] = like.pos[i * 3 + k]; nor[i * 3 + k] = like.nor[i * 3 + k]; }
-      continue;
-    }
     const dx = dirs[i * 3], dy = dirs[i * 3 + 1], dz = dirs[i * 3 + 2];
-    const r = reach(P, dx, dy, dz);
-    const x = C0[0] + dx * r, y = C0[1] + dy * r, z = C0[2] + dz * r;
-    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
-    let nx = field(P, x + E, y, z) - field(P, x - E, y, z);
-    let ny = field(P, x, y + E, z) - field(P, x, y - E, z);
-    let nz = field(P, x, y, z + E) - field(P, x, y, z - E);
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nor[i * 3] = nx / l; nor[i * 3 + 1] = ny / l; nor[i * 3 + 2] = nz / l;
+    let r = 1.35;
+    for (let k = 0; k < 60; k++) {
+      const d = field(P, c0[0] + dx * r, c0[1] + dy * r, c0[2] + dz * r);
+      if (d < 0.0006) break;
+      r -= d;
+    }
+    pos[i * 3] = c0[0] + dx * r; pos[i * 3 + 1] = c0[1] + dy * r; pos[i * 3 + 2] = c0[2] + dz * r;
+    gradient(P, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor, i * 3);
+  }
+  // Relax: slide each vertex towards the middle of its neighbours along the
+  // surface, then drop it back onto the skin.
+  const W1 = W + 1, tmp = new Float32Array(n * 3);
+  const ROUNDS = 4;
+  for (let it = 0; it < ROUNDS; it++) {
+    tmp.set(pos);
+    for (let iy = 1; iy < H; iy++) {
+      for (let ix = 0; ix < W; ix++) {
+        const i = (iy * W1 + ix) * 3;
+        const l = (iy * W1 + (ix === 0 ? W - 1 : ix - 1)) * 3, r = (iy * W1 + ix + 1) * 3;
+        const u = ((iy - 1) * W1 + ix) * 3, d = ((iy + 1) * W1 + ix) * 3;
+        let mx = (tmp[l] + tmp[r] + tmp[u] + tmp[d]) / 4 - tmp[i];
+        let my = (tmp[l + 1] + tmp[r + 1] + tmp[u + 1] + tmp[d + 1]) / 4 - tmp[i + 1];
+        let mz = (tmp[l + 2] + tmp[r + 2] + tmp[u + 2] + tmp[d + 2]) / 4 - tmp[i + 2];
+        const nx = nor[i], ny = nor[i + 1], nz = nor[i + 2];
+        const along2 = mx * nx + my * ny + mz * nz;
+        mx -= nx * along2; my -= ny * along2; mz -= nz * along2;
+        let x = tmp[i] + mx * 0.6, y = tmp[i + 1] + my * 0.6, z = tmp[i + 2] + mz * 0.6;
+        for (let k = 0; k < 2; k++) {
+          const f = field(P, x, y, z);
+          x -= nx * f; y -= ny * f; z -= nz * f;
+        }
+        pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
+      }
+      // the seam: the last column is the first one again
+      const a = (iy * W1) * 3, b = (iy * W1 + W) * 3;
+      pos[b] = pos[a]; pos[b + 1] = pos[a + 1]; pos[b + 2] = pos[a + 2];
+    }
+    // fresh normals halfway through and at the end; in between the old ones are close enough
+    if (it === 1 || it === ROUNDS - 1) for (let i = 0; i < n; i++) gradient(P, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor, i * 3);
   }
   return { pos, nor };
 }
+// The same mesh on a slightly different set of shapes (another pose): only
+// the vertices whose bit of skin moved are carried over to the new surface.
+function rewrap(P, base) {
+  const n = base.pos.length / 3, pos = new Float32Array(base.pos), nor = new Float32Array(base.nor);
+  for (let i = 0; i < n; i++) {
+    let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    if (Math.abs(field(P, x, y, z)) < 2e-4) continue;
+    for (let k = 0; k < 8; k++) {
+      gradient(P, x, y, z, nor, i * 3);
+      const f = field(P, x, y, z);
+      x -= nor[i * 3] * f; y -= nor[i * 3 + 1] * f; z -= nor[i * 3 + 2] * f;
+      if (Math.abs(f) < 3e-4) break;
+    }
+    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+    gradient(P, x, y, z, nor, i * 3);
+  }
+  return { pos, nor };
+}
+
 // How much of each colour class every vertex of the skin gets.
-function paintWeights(P, pos, nor, grumpy) {
+// `extras(x, y, z, onBody)` may return [tummy, blush] masks painted on top.
+function paintWeights(P, pos, nor, grumpy, extras) {
   const n = pos.length / 3, w = new Float32Array(n * 5), acc = [0, 0, 0, 0, 0];
   const dd = new Float32Array(P.length), tt = new Float32Array(P.length);
   for (let i = 0; i < n; i++) {
@@ -145,14 +223,10 @@ function paintWeights(P, pos, nor, grumpy) {
       } else acc[p.cls] += wt;
       if (p.body) onBody += wt;
     }
-    let sum = acc[0] + acc[1] + acc[2] + acc[3] + acc[4];
-    for (let c = 0; c < 5; c++) acc[c] /= sum;
-    onBody /= sum;
-    // a pale tummy and two patches of blush, painted on the body itself
-    const tummy = smooth(0.3, 0.22, Math.hypot(x, (y + 0.4) * 1.3, (z + 0.42) * 0.55)) * onBody * (z < 0 ? 1 : 0);
-    const blush = Math.max(...[-1, 1].map((sx) => smooth(0.105, 0.06, Math.hypot(x - sx * 0.37, (y + 0.16) * 1.5, (z + 0.42) * 0.6)))) * onBody;
+    const sum = acc[0] + acc[1] + acc[2] + acc[3] + acc[4];
+    const [tummy, blush] = extras ? extras(x, y, z, onBody / sum) : [0, 0];
     for (let c = 0; c < 5; c++) {
-      let v = acc[c] * (1 - tummy) + (c === LIGHT ? tummy : 0);
+      let v = acc[c] / sum * (1 - tummy) + (c === LIGHT ? tummy : 0);
       v = v * (1 - blush) + (c === PINK ? blush : 0);
       w[i * 5 + c] = v;
     }
@@ -160,6 +234,35 @@ function paintWeights(P, pos, nor, grumpy) {
   return w;
 }
 
+const WHITE = new THREE.Color(0xffffff), BLUSH = new THREE.Color(0xff8fb0);
+// Writes vertex colours from the paint weights and two picks: fur and accent.
+function paint(geo, weights, fur, accent) {
+  const pal = [new THREE.Color(fur), null, new THREE.Color(accent), null, null];
+  pal[LIGHT] = pal[FUR].clone().lerp(WHITE, 0.72);
+  pal[PINK] = pal[LIGHT].clone().lerp(BLUSH, 0.8);
+  pal[DARK] = pal[FUR].clone().multiplyScalar(0.3);
+  const col = geo.attributes.color;
+  for (let i = 0; i < col.count; i++) {
+    let r = 0, g = 0, b = 0;
+    for (let c = 0; c < 5; c++) { const k = weights[i * 5 + c]; r += pal[c].r * k; g += pal[c].g * k; b += pal[c].b * k; }
+    col.setXYZ(i, r, g, b);
+  }
+  col.needsUpdate = true;
+}
+function skinGeometry(W, H, base) {
+  const geo = new THREE.SphereGeometry(1, W, H);
+  geo.setAttribute('position', new THREE.BufferAttribute(base.pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(base.nor, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(base.pos.length), 3));
+  geo.deleteAttribute('uv');
+  return geo;
+}
+
+// ---------------------------------------------------------------------------
+// Fighters
+// ---------------------------------------------------------------------------
+const C0 = [0, -0.08, 0];
+const SEG_W = 140, SEG_H = 92;
 const REST = { l: 0, r: 0, ears: 0, wave: 0 };
 const POSES = [
   { l: 1, r: -1, ears: 0, wave: 0 }, // left foot forward
@@ -172,49 +275,41 @@ const skins = {};
 function skin(grumpy) {
   const key = grumpy ? 'g' : 'h';
   if (skins[key]) return skins[key];
-  const geo = new THREE.SphereGeometry(1, SEG_W, SEG_H);
-  const dirs = geo.attributes.position.array.slice();
-  const rest = shapes(grumpy, REST);
-  const base = wrap(rest, dirs);
-  geo.setAttribute('position', new THREE.BufferAttribute(base.pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(base.nor, 3));
+  const dirs = new THREE.SphereGeometry(1, SEG_W, SEG_H).attributes.position.array;
+  const rest = fighterShapes(grumpy, REST);
+  const base = wrap(rest, C0, SEG_W, SEG_H, dirs);
+  const geo = skinGeometry(SEG_W, SEG_H, base);
   geo.morphAttributes.position = [];
   geo.morphAttributes.normal = [];
   for (const pose of POSES) {
-    const m = wrap(shapes(grumpy, pose), dirs, base);
+    const m = rewrap(fighterShapes(grumpy, pose), base);
     geo.morphAttributes.position.push(new THREE.BufferAttribute(m.pos, 3));
     geo.morphAttributes.normal.push(new THREE.BufferAttribute(m.nor, 3));
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(base.pos.length), 3));
-  geo.computeBoundingSphere();
-  geo.boundingSphere.radius = 1.4;
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.4);
+  // a pale tummy and two patches of blush, painted on the body itself
+  const weights = paintWeights(rest, base.pos, base.nor, grumpy, (x, y, z, onBody) => [
+    smooth(0.3, 0.22, Math.hypot(x, (y + 0.4) * 1.3, (z + 0.42) * 0.55)) * onBody * (z < 0 ? 1 : 0),
+    Math.max(smooth(0.105, 0.06, Math.hypot(x - 0.37, (y + 0.16) * 1.5, (z + 0.42) * 0.6)), smooth(0.105, 0.06, Math.hypot(x + 0.37, (y + 0.16) * 1.5, (z + 0.42) * 0.6))) * onBody,
+  ]);
   // Where to pin the face: a point on the skin and the way it faces.
   const pin = (x, y, z) => {
     const l = Math.hypot(x - C0[0], y - C0[1], z - C0[2]);
     const d = [(x - C0[0]) / l, (y - C0[1]) / l, (z - C0[2]) / l];
-    const o = wrap(rest, d);
-    return { p: new THREE.Vector3().fromArray(o.pos), n: new THREE.Vector3().fromArray(o.nor) };
+    let r = 1.35;
+    for (let k = 0; k < 60; k++) { const f = field(rest, C0[0] + d[0] * r, C0[1] + d[1] * r, C0[2] + d[2] * r); if (f < 0.0006) break; r -= f; }
+    const p = [C0[0] + d[0] * r, C0[1] + d[1] * r, C0[2] + d[2] * r], nrm = [0, 0, 0];
+    gradient(rest, p[0], p[1], p[2], nrm, 0);
+    return { p: new THREE.Vector3().fromArray(p), n: new THREE.Vector3().fromArray(nrm) };
   };
-  skins[key] = { geo, weights: paintWeights(rest, base.pos, base.nor, grumpy), pin };
+  skins[key] = { geo, weights, pin };
   return skins[key];
 }
 
-const WHITE = new THREE.Color(0xffffff), BLUSH = new THREE.Color(0xff8fb0);
 // Colours the whole fighter from two picks: its fur and its accent.
 export function paintFighter(f, fur, accent) {
   const u = f.userData;
-  const pal = [new THREE.Color(fur), null, new THREE.Color(accent), null, null];
-  pal[LIGHT] = pal[FUR].clone().lerp(WHITE, 0.72);
-  pal[PINK] = pal[LIGHT].clone().lerp(BLUSH, 0.8);
-  pal[DARK] = pal[FUR].clone().multiplyScalar(0.3);
-  // vertex colours are stored linear
-  const col = u.geo.attributes.color, w = u.weights;
-  for (let i = 0; i < col.count; i++) {
-    let r = 0, g = 0, b = 0;
-    for (let c = 0; c < 5; c++) { const k = w[i * 5 + c]; r += pal[c].r * k; g += pal[c].g * k; b += pal[c].b * k; }
-    col.setXYZ(i, r, g, b);
-  }
-  col.needsUpdate = true;
+  paint(u.geo, u.weights, fur, accent);
   u.body.emissive.set(accent);
 }
 
@@ -237,7 +332,7 @@ export function makeFighter(fur, accent, mood = 'happy') {
   const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const nosePink = new THREE.MeshBasicMaterial({ color: 0xff7fa8 });
   const blob = (r, x, y, z, m, sx, sy, sz, parent) => {
-    const o = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), m);
+    const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m);
     o.position.set(x, y, z);
     o.scale.set(sx, sy, sz);
     parent.add(o);
@@ -267,11 +362,11 @@ export function makeFighter(fur, accent, mood = 'happy') {
   stick(blob(0.024, 0, 0, 0, nosePink, 1.25, 0.8, 0.6, torso), 0, -0.1, -0.6, 0.004);
   // Mouth: two little arcs side by side make a cat smile; flipped, a pout.
   for (const sx of [-1, 1]) {
-    const arc = stick(new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.011, 6, 14, Math.PI), ink), sx * 0.037, grumpy ? -0.2 : -0.148, -0.6, 0.002);
+    const arc = stick(new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.011, 8, 20, Math.PI), ink), sx * 0.037, grumpy ? -0.2 : -0.148, -0.6, 0.002);
     arc.rotateZ(grumpy ? 0 : Math.PI);
   }
   if (grumpy) {
-    const fang = stick(new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.06, 6), white), 0.075, -0.2, -0.6, 0.01);
+    const fang = stick(new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.06, 8), white), 0.075, -0.2, -0.6, 0.01);
     fang.rotateX(Math.PI);
   }
   const mount = new THREE.Group();
@@ -306,4 +401,33 @@ export function holdWeapon(fighter, model) {
   const m = fighter.userData.mount;
   while (m.children.length) m.remove(m.children[0]);
   m.add(model);
+}
+
+// ---------------------------------------------------------------------------
+// First-person paws
+// ---------------------------------------------------------------------------
+// Two paws for the fists view, each one a single skin like the body.
+// Returns { group, left, right, paint(fur, accent) }.
+export function makePaws(fur, accent) {
+  const group = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 });
+  const W = 72, H = 48, c0 = [0, -0.004, 0.07];
+  const dirs = new THREE.SphereGeometry(1, W, H).attributes.position.array;
+  const parts = [];
+  const make = (side) => {
+    const P = pawShapes(side);
+    const base = wrap(P, c0, W, H, dirs);
+    const geo = skinGeometry(W, H, base);
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.1), 0.4);
+    parts.push({ geo, weights: paintWeights(P, base.pos, base.nor, false, null) });
+    const hand = new THREE.Group();
+    hand.add(new THREE.Mesh(geo, material));
+    hand.userData.side = side;
+    group.add(hand);
+    return hand;
+  };
+  const left = make(-1), right = make(1);
+  const repaint = (f, a) => { for (const p of parts) paint(p.geo, p.weights, f, a); };
+  repaint(fur, accent);
+  return { group, left, right, paint: repaint };
 }
