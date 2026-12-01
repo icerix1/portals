@@ -113,7 +113,9 @@
       <div id="stick" class="hidden"><div id="knob"></div></div>
       <div class="tbtn" id="b-pause" data-act="pause">II</div>
       <div class="tbtn" id="b-reload" data-act="reload">Load</div>
-      <div class="tbtn" id="b-portal" data-act="portal"><i></i><i></i>Portal</div>
+      <div class="tbtn" id="b-portal" data-act="portal">Portal</div>
+      <div class="tbtn xbtn" id="b-x0" data-act="x0" aria-label="Close portal 1">×</div>
+      <div class="tbtn xbtn" id="b-x1" data-act="x1" aria-label="Close portal 2">×</div>
       <div class="tbtn off" id="b-skill" data-act="skill">Skill</div>
       <div class="tbtn" id="b-jump" data-act="jump">Jump</div>
       <div class="tbtn" id="b-fire" data-act="fire">Fire</div>
@@ -328,12 +330,16 @@
           <div><kbd>RMB</kbd><span>Tap: portal 1 · hold: 2</span></div>
           <div><kbd>C</kbd><span>Use ability</span></div>
           <div><kbd>F</kbd><span>Close both</span></div>
+          <div><kbd>P</kbd><span>Pause</span></div>
+          <div><kbd>M</kbd><span>Music on / off</span></div>
+          <div><kbd>Arrows</kbd><span>Also move</span></div>
         </div>
         <div class="keys touch-only">
           <div><kbd>Left side</kbd><span>Drag to move</span></div>
           <div><kbd>Right side</kbd><span>Drag to look</span></div>
           <div><kbd>Fire</kbd><span>Hold, drag to aim</span></div>
           <div><kbd>Portal</kbd><span>Tap: portal 1 · hold: 2</span></div>
+          <div><kbd>×</kbd><kbd>×</kbd><span>Close portal 1 / 2</span></div>
           <div><kbd>Skill</kbd><span>Use ability</span></div>
           <div><kbd>Jump</kbd><span>Hold for jetpack</span></div>
           <div><kbd>Selector</kbd><span>Fists, or next gun</span></div>
@@ -390,6 +396,20 @@
     <div class="card">
       <span class="cap">Match paused</span>
       <h3>Paused</h3>
+      <div class="keys desktop-only compact">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></div>
+        <div><kbd>Space</kbd><span>Jump · hold: jetpack</span></div>
+        <div><kbd>Shift</kbd><span>Sprint</span></div>
+        <div><kbd>LMB</kbd><span>Shoot</span></div>
+        <div><kbd>RMB</kbd><span>Tap: portal 1 · hold: 2</span></div>
+        <div><kbd>Q</kbd><kbd>E</kbd><span>Portal 1 / 2 (again closes)</span></div>
+        <div><kbd>F</kbd><span>Close both</span></div>
+        <div><kbd>R</kbd><span>Reload</span></div>
+        <div><kbd>1</kbd>–<kbd>5</kbd><span>Weapons</span></div>
+        <div><kbd>V</kbd><span>Gun / fists</span></div>
+        <div><kbd>C</kbd><span>Ability</span></div>
+        <div><kbd>P</kbd><span>Pause</span><kbd>M</kbd><span>Music</span></div>
+      </div>
       <div class="stack">
         <button id="resume" class="btn solid">Resume</button>
         <button id="quit" class="btn">Leave match</button>

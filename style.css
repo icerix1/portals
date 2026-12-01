@@ -534,13 +534,15 @@ body.touch #stance .st { border: 1px solid var(--faint); border-bottom-width: 3p
 
 /* phone */
 #b-portal { right: calc(max(18px, env(safe-area-inset-right)) + 98px); bottom: 96px; width: 62px; height: 62px; border-color: var(--p0); font-size: 11px; }
-#b-portal i { position: absolute; top: -5px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--p0); background: var(--bg); font-style: normal; }
-#b-portal i:first-child { left: 6px; }
-#b-portal i:last-child { right: 6px; border-color: var(--p1); }
-#b-portal.a i:first-child { background: var(--p0); }
-#b-portal.b i:last-child { background: var(--p1); }
+/* The two small buttons above it close portal 1 and portal 2. */
+.xbtn { width: 34px; height: 34px; font-size: 18px; line-height: 1; bottom: 164px; opacity: 0.35; }
+.xbtn.on { opacity: 1; }
+#b-x0 { right: calc(max(18px, env(safe-area-inset-right)) + 130px); border-color: var(--p0); color: var(--p0); }
+#b-x1 { right: calc(max(18px, env(safe-area-inset-right)) + 92px); border-color: var(--p1); color: var(--p1); }
+#b-x0.on { background: var(--p0); color: var(--bg); }
+#b-x1.on { background: var(--p1); color: var(--bg); }
 #b-portal.hold { border-color: var(--p1); background: rgba(125, 255, 75, 0.2); }
-#b-skill { right: calc(max(18px, env(safe-area-inset-right)) + 58px); bottom: 166px; border-color: var(--acc); }
+#b-skill { right: max(18px, env(safe-area-inset-right)); bottom: 212px; width: 46px; height: 46px; font-size: 10px; border-color: var(--acc); }
 #b-skill.off { opacity: 0.3; border-color: var(--faint); }
 body.touch #ability { left: 50%; bottom: 56px; transform: translateX(-50%); padding: 3px 10px; }
 body.touch #ability b { font-size: 12px; }
@@ -552,3 +554,8 @@ body.touch .dmg { font-size: 20px; }
 body.touch .dmg.big { font-size: 30px; }
 body.touch .pane .stats b { font-size: 17px; }
 body.touch .tab { padding: 0 8px; font-size: 13px; }
+
+/* Controls reminder on the pause screen (computers) */
+.card:has(.compact) { width: min(520px, 92vw); }
+.keys.compact { grid-template-columns: repeat(2, 1fr); margin-bottom: 16px; padding: 10px 12px; gap: 7px 10px; font-size: 12px; }
+.keys.compact kbd + span + kbd { margin-left: 10px; }

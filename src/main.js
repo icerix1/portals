@@ -28,7 +28,10 @@ function persist() {
 }
 
 // ---------- Render ----------
-const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+// Touch layout or keyboard-and-mouse layout. The first guess comes from the
+// device's main pointer (a laptop that merely has a touch screen counts as a
+// computer); after that it follows whatever is actually used (see setInputMode).
+let isTouch = window.matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch', isTouch);
 // Graphics quality: how sharp the picture and the portal views are, how many
 // portal views are drawn at once, shadows, material cost and effect density.
@@ -491,8 +494,8 @@ function updateHud() {
   }
   if (isTouch) {
     $('b-skill').classList.toggle('off', !ab);
-    $('b-portal').classList.toggle('a', myPortals.list[0].active);
-    $('b-portal').classList.toggle('b', myPortals.list[1].active);
+    $('b-x0').classList.toggle('on', myPortals.list[0].active);
+    $('b-x1').classList.toggle('on', myPortals.list[1].active);
   }
   txt('s-you', game.you);
   txt('s-bot', game.bot);
@@ -1174,6 +1177,27 @@ $('resume').addEventListener('click', () => {
 
 // ---------- Input ----------
 const keys = {};
+let muted = false;
+// Which layout is showing follows the last kind of input used: touching the
+// screen brings up the on-screen controls, a real mouse or a key puts them away.
+let lastTouch = -1e9;
+function setInputMode(touch) {
+  if (touch === isTouch) return;
+  isTouch = touch;
+  document.body.classList.toggle('touch', touch);
+  stick.x = stick.y = 0; stick.active = false;
+  $('stick').classList.add('hidden');
+  touches.clear();
+  game.firing = false;
+  keys.Space = false;
+  if (game.tutorial) showTutStep();
+}
+window.addEventListener('touchstart', () => { lastTouch = performance.now(); setInputMode(true); }, { capture: true, passive: true });
+window.addEventListener('mousemove', (e) => {
+  // touches also produce mouse events; only a real mouse counts
+  if ((e.movementX || e.movementY) && performance.now() - lastTouch > 1200) setInputMode(false);
+});
+window.addEventListener('keydown', () => { if (performance.now() - lastTouch > 1200) setInputMode(false); }, { capture: true });
 window.addEventListener('keydown', (e) => {
   if (e.target === $('name')) return;
   if (game.state !== 'playing') return;
@@ -1188,9 +1212,11 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyR') reload();
   else if (e.code === 'KeyV') toggleFists();
   else if (e.code === 'KeyC') useAbility();
+  else if (e.code === 'KeyP') { if (document.pointerLockElement) document.exitPointerLock(); else pauseGame(); }
+  else if (e.code === 'KeyM') { muted = !muted; setVolume('music', muted ? 0 : save.music); toast(muted ? 'Music off' : 'Music on', 0.8); }
   else if (e.code === 'Enter' && game.tutorial) skipTutorial();
   else if (/^Digit[1-5]$/.test(e.code)) setWeapon(Number(e.code[5]) - 1);
-  if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('mousemove', (e) => {
@@ -1225,7 +1251,8 @@ function pauseGame() {
   for (const k in keys) keys[k] = false;
   showScreen('pause');
 }
-if (isTouch) {
+// The touch layer is always wired up; it is only on screen in touch mode.
+{
   const layer = $('touch');
   const opts = { passive: false };
   layer.addEventListener('touchstart', (e) => {
@@ -1248,6 +1275,8 @@ if (isTouch) {
         if (act === 'fire') game.firing = true;
         else if (act === 'jump') keys.Space = true;
         else if (act === 'portal') portalPress(t.identifier);
+        else if (act === 'x0') closeMyPortal(0);
+        else if (act === 'x1') closeMyPortal(1);
         else if (act === 'skill') useAbility();
         else if (act === 'reload') reload();
         touches.set(t.identifier, { type: 'look', fire: act === 'fire', jump: act === 'jump', portal: act === 'portal', x: t.clientX, y: t.clientY });
@@ -1741,15 +1770,24 @@ function placePortal(index, toggle = true) {
 }
 
 // One portal button: a quick press is portal 1, keeping it down is portal 2.
-// Used by the phone's Portal button and by the right mouse button.
+// Used by the phone's Portal button and by the right mouse button. It always
+// places or moves the portal; closing is done with the two small buttons
+// above it on a phone, or with Q / E / F on a keyboard.
 const HOLD_TIME = 0.26; // seconds
 const portalHold = { id: null, t0: 0, fired: false };
+function closeMyPortal(index) {
+  if (game.phase !== 'fight' || !myPortals.list[index].active) return;
+  if (player.inPortal && player.inPortal.pair === myPortals) ejectPlayer();
+  myPortals.close(index);
+  sfx.portalFail();
+  toast(`Portal ${index + 1} closed`, 0.8);
+}
 function portalPress(id) {
   portalHold.id = id; portalHold.t0 = game.time; portalHold.fired = false;
 }
 function portalRelease(id) {
   if (portalHold.id !== id) return;
-  if (!portalHold.fired) placePortal(0);
+  if (!portalHold.fired) placePortal(0, false);
   portalHold.id = null;
   if (isTouch) $('b-portal').classList.remove('hold');
 }
@@ -1757,7 +1795,7 @@ function updatePortalHold() {
   if (portalHold.id === null || portalHold.fired) return;
   if (game.time - portalHold.t0 < HOLD_TIME) return;
   portalHold.fired = true;
-  placePortal(1);
+  placePortal(1, false);
   if (isTouch) $('b-portal').classList.add('hold');
 }
 
@@ -1868,8 +1906,8 @@ function teleportPlayer(P) {
 
 function updatePlayer(dt) {
   const frozen = game.phase === 'countdown' || player.hp <= 0;
-  let f = frozen ? 0 : (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - stick.y;
-  let s = frozen ? 0 : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x;
+  let f = frozen ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y;
+  let s = frozen ? 0 : (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
   if (env.invert) { f = -f; s = -s; }
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   let wx = -sin * f + cos * s, wz = -cos * f - sin * s;
@@ -2048,7 +2086,7 @@ function step(dt) {
 
 // Hooks for automated tests.
 window.__game = {
-  renderer, isTouch, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, myPortals, botPortals, camera, grenades, arena, shiftS, strikes,
+  renderer, get isTouch() { return isTouch; }, setInputMode, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, myPortals, botPortals, camera, grenades, arena, shiftS, strikes,
   get pads() { return pads; }, toggleFists, loadArena, buildPads, useAbility, shockwave, portalPress, portalRelease, tut, ABILITIES,
   step, startMatch, placePortal, keys, fire, reload, setWeapon, applyEvent, stats: () => stats,
 };

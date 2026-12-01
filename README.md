@@ -34,11 +34,15 @@ The game is a web app that can be installed: on Android or a computer, the brows
 | `R` | Reload |
 | `1`–`5` or wheel | Switch weapon |
 | `Q` / `E` | Open the violet / green portal; press again to close it (both can be closed back to back) |
-| Right click | Quick click: portal 1 · hold: portal 2 |
+| Right click | Quick click: portal 1 · hold: portal 2 (places or moves it) |
 | `C` | Use the ability you carry |
 | `F` | Close both portals |
 | Click or `Space` | Skip the replay |
-| `Esc` | Pause |
+| `Esc` or `P` | Pause |
+| `M` | Music on / off |
+| Arrow keys | Move, same as `W` `A` `S` `D` |
+
+The on-screen buttons only show in touch mode. The game starts in whichever layout fits the device's main pointer and then follows what you actually use: touching the screen brings the buttons up, moving a mouse or pressing a key puts them away. The pause screen lists the keys.
 
 ### Phone (landscape)
 
@@ -47,7 +51,8 @@ The game is a web app that can be installed: on Android or a computer, the brows
 | Drag on the left half | Move |
 | Drag on the right half | Look |
 | **Fire** | Shoot; hold to keep firing, drag it to aim |
-| **Portal** | Quick tap: portal 1 · hold: portal 2 (same again closes it) |
+| **Portal** | Quick tap: portal 1 · hold: portal 2. Doing it again moves the portal |
+| The two small **×** buttons above it | Close portal 1 (violet) or portal 2 (green) |
 | **Skill** | Use the ability you carry |
 | **Jump** | Jump; keep it held for the jetpack |
 | Gun / Fists selector | Tap **Fists** to put the gun away, **Gun** to bring it back |
