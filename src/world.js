@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // Half the arena side (playable area: -ARENA..ARENA on X and Z).
-export const ARENA = 42;
+export const ARENA = 52;
 // The layouts below are drawn on a 56 m square and stretched to the real arena.
 const K = ARENA / 28;
 
@@ -530,7 +530,7 @@ export function initWorld(sc, opts = {}) {
   motes.frustumCulled = false;
   scene.add(motes);
   scene.background = new THREE.Color(0x05070d);
-  scene.fog = new THREE.Fog(0x0a1026, 60, 165);
+  scene.fog = new THREE.Fog(0x0a1026, 75, 205);
 }
 
 export function loadArena(i) {

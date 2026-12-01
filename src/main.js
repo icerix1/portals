@@ -124,7 +124,7 @@ const game = {
 const newStats = () => ({ shots: 0, hits: 0, dealt: 0, taken: 0, portals: 0, trips: 0, time: 0 });
 let stats = newStats();
 // Things the current event changes; the bot reads it too.
-const env = { gravity: 22, invert: false, sight: 80, aimMul: 1, ice: false, lava: false, cloak: 0, noRegen: false };
+const env = { gravity: 22, invert: false, sight: 100, aimMul: 1, ice: false, lava: false, cloak: 0, noRegen: false };
 
 // The player's body: shown in the lobby, through portals and in the replay.
 const avatar = makeFighter(save.suit, save.glow);
@@ -709,7 +709,7 @@ function applyEvent(e) {
   const id = e ? e.id : null;
   env.invert = id === 'invert';
   env.gravity = id === 'lowgrav' ? 6.5 : 22;
-  env.sight = id === 'fog' ? 15 : (id === 'dark' ? 20 : 80);
+  env.sight = id === 'fog' ? 15 : (id === 'dark' ? 20 : 100);
   env.aimMul = id === 'invert' ? 1.9 : 1;
   env.ice = id === 'ice';
   env.lava = id === 'lava';
@@ -779,8 +779,8 @@ function updateEvents(dt) {
   // Fog fades in and out whatever the phase.
   const want = ev.active && ev.active.id === 'fog' ? 1 : 0;
   ev.fog += (want - ev.fog) * (1 - Math.exp(-2.5 * dt));
-  scene.fog.near = 60 - 59 * ev.fog;
-  scene.fog.far = 165 - 147 * ev.fog;
+  scene.fog.near = 75 - 74 * ev.fog;
+  scene.fog.far = 205 - 187 * ev.fog;
   scene.fog.color.copy(arena.fogColor).lerp(FOG_THICK, ev.fog);
   // So do the blackout (every light dims) and the glow of a lava floor.
   const kf = 1 - Math.exp(-3 * dt);

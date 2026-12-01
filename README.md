@@ -91,7 +91,7 @@ Settings, the character and the win/loss record are kept in the browser's local 
 ## How a match works
 
 - Rounds start with a short countdown; a round ends when either fighter drops to zero health.
-- The arenas are 84 m across and take turns, one per round: **Grid** (flat, with pillars and long walls) and **Stacks** (a stepped tower and corner terraces).
+- The arenas are 104 m across and take turns, one per round: **Grid** (flat, with pillars and long walls) and **Stacks** (a stepped tower and corner terraces).
 - After each round a slow-motion replay shows the last seconds from a camera beside the loser. It can be skipped.
 - A round that passes 100 seconds goes to sudden death: both fighters drop to 1 health.
 - The HUD has a radar (the bot only shows while it sees you or has just fired), a feed of pickups and kills, and a results screen with match stats.
