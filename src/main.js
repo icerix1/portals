@@ -111,7 +111,7 @@ const player = {
   jet: { fuel: 1, rest: 0 }, jetSnd: 0, punchT: 0, punchCd: 0, punchHand: 0, dashT: 0,
 };
 // Only the sidearm at the start of a round; the rest come from the pads.
-const freshAmmo = () => { const { ammo, reserve, owned } = newInventory(); return { ammo, reserve, owned }; };
+const freshAmmo = () => { const { ammo, reserve, owned, slots, slot } = newInventory(); return { ammo, reserve, owned, slots, slot }; };
 const game = {
   state: 'gate', // gate | menu | playing | paused | over
   phase: 'countdown', // countdown | fight | roundEnd | replay
@@ -312,19 +312,133 @@ function takePad(p, isBot) {
     return true;
   }
   const i = weaponIndex(p.kind), w = WEAPONS[i];
+  if (!isBot) {
+    if (!takeWeapon(i, w.mag, w.give, true)) return false;
+    p.wait = 14;
+    return true;
+  }
   if (!inv.owned[i]) {
+    // The bot keeps the sidearm and one other weapon, and only swaps that one
+    // once it is out of ammo.
+    const other = inv.owned.findIndex((o, k) => k > 0 && o);
+    if (other > 0) {
+      if (bot._armed(other)) return false;
+      inv.owned[other] = false; inv.ammo[other] = 0; inv.reserve[other] = 0;
+      if (inv.weapon === other) bot._hold(0);
+    }
     inv.owned[i] = true;
     inv.ammo[i] = w.mag;
     inv.reserve[i] = w.give;
-    feed(isBot ? `${who} picked up <b>${w.name}</b>` : `Picked up <b>${w.name}</b>`);
-    if (!isBot && game.weapon === 0 && !rl.on && !game.fists) setWeapon(i);
+    feed(`${who} picked up <b>${w.name}</b>`);
   } else if (inv.reserve[i] < w.give * 2) {
     inv.reserve[i] = Math.min(w.give * 2, inv.reserve[i] + w.give);
-    if (!isBot) feed(`<b>${w.name}</b> ammo`);
   } else return false;
-  if (!isBot) { sfx.weaponPickup(); buzz(12); } else sfxAt('weaponPickup', bot.pos);
+  sfxAt('weaponPickup', bot.pos);
   p.wait = 14;
   return true;
+}
+
+// ---------- Two weapon slots, dropping and grabbing ----------
+// You carry at most two weapons. An empty slot means fists. Weapons and
+// abilities are not picked up by walking over them: get close and press the
+// grab key (or tap the Grab button). With both hands full the weapon you are
+// holding is swapped for the new one and left on the floor. Holding a slot's
+// button drops that weapon.
+const dropGroup = new THREE.Group();
+scene.add(dropGroup);
+let drops = [];
+function clearDrops() {
+  while (dropGroup.children.length) dropGroup.remove(dropGroup.children[0]);
+  drops = [];
+}
+function dropWeapon(n) {
+  const i = game.slots[n];
+  if (i < 0 || game.state !== 'playing' || game.phase === 'replay') return;
+  const mesh = buildWeapon(WEAPONS[i].id);
+  mesh.scale.setScalar(1.6);
+  mesh.rotation.z = Math.PI / 2;
+  const x = player.pos.x - Math.sin(player.yaw) * 1.1, z = player.pos.z - Math.cos(player.yaw) * 1.1, y = player.pos.y - HY;
+  mesh.position.set(x, y + 0.3, z);
+  dropGroup.add(mesh);
+  drops.push({ i, ammo: game.ammo[i], reserve: game.reserve[i], x, y, z, mesh, life: 45 });
+  game.owned[i] = false; game.ammo[i] = 0; game.reserve[i] = 0;
+  game.slots[n] = -1;
+  if (n === game.slot) selectSlot(n, true);
+  sfx.swap();
+  feed(`Dropped <b>${WEAPONS[i].name}</b>`);
+}
+// Puts weapon i in a hand. False if it is already carried and full.
+function takeWeapon(i, ammo, reserve, fromPad) {
+  const w = WEAPONS[i];
+  if (game.owned[i]) {
+    const cap = fromPad ? w.give * 2 : Infinity;
+    if (game.reserve[i] === Infinity || game.reserve[i] >= cap) return false;
+    game.reserve[i] = Math.min(cap, game.reserve[i] + (fromPad ? w.give : ammo + (reserve === Infinity ? 0 : reserve)));
+    feed(`<b>${w.name}</b> ammo`);
+  } else {
+    let n = game.slots.indexOf(-1);
+    if (n < 0) { n = game.slot; dropWeapon(n); }
+    game.slots[n] = i;
+    game.owned[i] = true; game.ammo[i] = ammo; game.reserve[i] = reserve;
+    feed(`Picked up <b>${w.name}</b>`);
+    selectSlot(n, true);
+  }
+  sfx.weaponPickup(); buzz(12);
+  return true;
+}
+// The nearest thing worth grabbing, or null.
+function findNear() {
+  if (game.phase !== 'fight') return null;
+  let best = null, bd = 2.4 * 2.4;
+  const feet = player.pos.y - HY;
+  for (const p of pads) {
+    if (!p.ready || p.kind === 'power' || p.kind === 'health' || Math.abs(feet - p.y) > 1.6) continue;
+    if (p.kind !== 'ability') {
+      const i = weaponIndex(p.kind);
+      if (game.owned[i] && (game.reserve[i] === Infinity || game.reserve[i] >= WEAPONS[i].give * 2)) continue;
+    }
+    const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2;
+    if (d < bd) { bd = d; best = { pad: p }; }
+  }
+  for (const d of drops) {
+    if (Math.abs(feet - d.y) > 1.6) continue;
+    const q = (d.x - player.pos.x) ** 2 + (d.z - player.pos.z) ** 2;
+    if (q < bd) { bd = q; best = { drop: d }; }
+  }
+  return best;
+}
+function nearLabel(n) {
+  if (n.pad && n.pad.kind === 'ability') return `Grab ${ABILITIES[n.pad.power].name}`;
+  const i = n.pad ? weaponIndex(n.pad.kind) : n.drop.i, w = WEAPONS[i];
+  if (game.owned[i]) return `${w.name} ammo`;
+  return `${game.slots.includes(-1) ? 'Grab' : 'Swap for'} ${w.name}`;
+}
+function grab() {
+  const n = game.near;
+  if (!n || game.state !== 'playing' || game.phase !== 'fight') return;
+  if (n.pad) {
+    const p = n.pad;
+    if (takePad(p, false)) burst(_po.set(p.x, p.y + 1, p.z), p.color.getHex(), 18, 4);
+  } else {
+    const d = n.drop;
+    // Take it off the floor first, so a swap can leave the old weapon in its place.
+    drops = drops.filter((o) => o !== d);
+    dropGroup.remove(d.mesh);
+    takeWeapon(d.i, d.ammo, d.reserve, false);
+  }
+  game.near = null;
+}
+function updateDrops(dt) {
+  for (const d of drops) {
+    d.life -= dt;
+    d.mesh.rotation.y += dt * 1.2;
+    d.mesh.position.y = d.y + 0.3 + Math.sin(game.time * 2.2 + d.x) * 0.05;
+    if (d.life <= 0) dropGroup.remove(d.mesh);
+  }
+  if (drops.some((d) => d.life <= 0)) drops = drops.filter((d) => d.life > 0);
+  // A slot button held down long enough drops that weapon.
+  if (game.slotHold && performance.now() - game.slotHold.t > 480) { const n = game.slotHold.n; game.slotHold = null; dropWeapon(n); }
+  game.near = game.state === 'playing' ? findNear() : null;
 }
 function updatePads(dt) {
   for (const p of pads) {
@@ -348,7 +462,8 @@ function updatePads(dt) {
     p.item.rotation.y += dt * 1.6;
     p.item.position.y = 1.0 + Math.sin(game.time * 2 + p.x) * 0.08;
     if (game.phase !== 'fight') continue;
-    if ((onPad(player, p) && takePad(p, false)) || (bot.alive && onPad(bot, p) && takePad(p, true))) {
+    // Power-ups are taken by touching them; weapons and abilities need the grab button.
+    if ((p.kind === 'power' && onPad(player, p) && takePad(p, false)) || (bot.alive && onPad(bot, p) && takePad(p, true))) {
       burst(_po.set(p.x, p.y + 1, p.z), p.color.getHex(), 18, 4);
     }
   }
@@ -398,7 +513,6 @@ castShadows(bot.mesh);
 const botHit = (o, d, t) => (bot.alive ? rayFighter(o, d, t, bot.pos) : null);
 
 // ---------- HUD ----------
-$('arsenal').innerHTML = WEAPONS.map((w, i) => `<div class="w" id="slot${i}"><i>${i + 1}</i><span>${w.name}</span><b></b></div>`).join('');
 // Vibration on phones that support it.
 function buzz(pattern) {
   if (isTouch && save.vibrate && navigator.vibrate) { try { navigator.vibrate(pattern); } catch { /* unsupported */ } }
@@ -479,15 +593,16 @@ function updateHud() {
   txt('ammo', game.fists ? '–' : game.ammo[game.weapon]);
   $('ammo').classList.toggle('dry', !game.fists && game.ammo[game.weapon] === 0);
   txt('reserve', game.fists || res === Infinity ? '∞' : res);
-  $('st-gun').classList.toggle('on', !game.fists);
-  $('st-fist').classList.toggle('on', game.fists);
-  txt('st-gun-name', w.name);
-  for (let i = 0; i < WEAPONS.length; i++) {
-    const el = $(`slot${i}`);
-    el.classList.toggle('own', game.owned[i]);
-    el.classList.toggle('on', game.weapon === i && !game.fists);
-    el.lastElementChild.textContent = !game.owned[i] ? '' : (game.reserve[i] === Infinity ? game.ammo[i] : game.ammo[i] + game.reserve[i]);
+  for (let n = 0; n < 2; n++) {
+    const i = game.slots[n];
+    $(n ? 'st-fist' : 'st-gun').classList.toggle('on', game.slot === n);
+    txt(n ? 'st-b' : 'st-a', i < 0 ? MELEE.name : WEAPONS[i].name);
+    txt(n ? 'st-b-ammo' : 'st-a-ammo', i < 0 ? '' : (game.reserve[i] === Infinity ? game.ammo[i] : `${game.ammo[i]} / ${game.reserve[i]}`));
   }
+  const near = game.near && game.state === 'playing' ? nearLabel(game.near) : '';
+  $('grab').classList.toggle('hidden', !near);
+  $('b-grab').classList.toggle('hidden', !near);
+  if (near) { txt('grab-text', near); txt('b-grab', near); }
   $('reload-ui').classList.toggle('hidden', !rl.on);
   if (rl.on) wid('reload-fill', `${reloadProgress() * 100}%`);
   wid('jet-fill', `${player.jet.fuel * 100}%`);
@@ -778,7 +893,8 @@ function startRound() {
   bot.reset(arena.spawn.bot[0], arena.spawn.bot[1], STYLES[game.botStyle]);
   Object.assign(game, { ...freshAmmo(), fireCd: 0, firing: false, nextPortal: 0, hurt: 0, hurtFrom: null, ability: null, abilityCd: 0, shake: 0 });
   env.cloak = 0; player.dashT = 0;
-  setWeapon(0, true);
+  clearDrops(); game.near = null; game.slotHold = null;
+  selectSlot(0, true);
   announce(`Round ${game.round}`, `${arena.name} · first to ${save.target}`, 1.2);
   if (game.tutorial) beginTutorial();
 }
@@ -801,7 +917,7 @@ function startMatch() {
   game.botStyle = save.style === 'random' ? styles[Math.floor(Math.random() * styles.length)] : save.style;
   $('diff-tag').textContent = `${STYLES[game.botStyle].name} · ${save.difficulty}`;
   myPortals.clear();
-  padGroup.visible = true;
+  padGroup.visible = true; dropGroup.visible = true;
   music.set('fight');
   showScreen('hud');
   startRound();
@@ -916,7 +1032,7 @@ scene.add(lobbyLight);
 const lobbyCam = { pos: new THREE.Vector3(0, 6, 14), look: new THREE.Vector3(0, 2, 0) };
 function enterLobby() {
   bot.mesh.visible = false;
-  padGroup.visible = false;
+  padGroup.visible = false; dropGroup.visible = false; clearDrops();
   clearGrenades();
   clearStrikes();
   resetEvents();
@@ -1261,7 +1377,7 @@ const ACTIONS = [
   ['forward', 'Move forward', 'KeyW'], ['back', 'Move back', 'KeyS'], ['left', 'Move left', 'KeyA'], ['right', 'Move right', 'KeyD'],
   ['jump', 'Jump / jetpack', 'Space'], ['sprint', 'Sprint', 'ShiftLeft'],
   ['portal1', 'Portal 1', 'KeyQ'], ['portal2', 'Portal 2', 'KeyE'], ['closeBoth', 'Close both portals', 'KeyF'],
-  ['reload', 'Reload', 'KeyR'], ['fists', 'Gun / fists', 'KeyV'], ['ability', 'Use ability', 'KeyC'],
+  ['reload', 'Reload', 'KeyR'], ['fists', 'Switch weapon', 'KeyV'], ['grab', 'Grab / swap', 'KeyG'], ['ability', 'Use ability', 'KeyC'],
   ['pause', 'Pause', 'KeyP'], ['music', 'Music on / off', 'KeyM'],
 ];
 const DEFAULT_KEYS = new Set(ACTIONS.map((a) => a[2]));
@@ -1344,14 +1460,23 @@ window.addEventListener('keydown', (e) => {
     sfx.portalFail();
   } else if (code === 'KeyR') reload();
   else if (code === 'KeyV') toggleFists();
+  else if (code === 'KeyG') grab();
   else if (code === 'KeyC') useAbility();
   else if (code === 'KeyP') { if (document.pointerLockElement) document.exitPointerLock(); else pauseGame(); }
   else if (code === 'KeyM') { muted = !muted; setVolume('music', muted ? 0 : save.music); toast(muted ? 'Music off' : 'Music on', 0.8); }
   else if (e.code === 'Enter' && game.tutorial) skipTutorial();
-  else if (/^Digit[1-9]$/.test(code) && Number(code[5]) <= WEAPONS.length) setWeapon(Number(code[5]) - 1);
+  else if ((code === 'Digit1' || code === 'Digit2') && !e.repeat) {
+    // Tap to hold that weapon, keep the key down to drop it.
+    const n = Number(code[5]) - 1;
+    selectSlot(n);
+    game.slotHold = game.slots[n] >= 0 ? { n, t: performance.now(), key: code } : null;
+  }
   if (code === 'Space' || e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
 });
-window.addEventListener('keyup', (e) => { keys[canon(e.code)] = false; keys[e.code] = false; });
+window.addEventListener('keyup', (e) => {
+  keys[canon(e.code)] = false; keys[e.code] = false;
+  if (game.slotHold && game.slotHold.key === canon(e.code)) game.slotHold = null;
+});
 window.addEventListener('mousemove', (e) => {
   if (game.state !== 'playing' || document.pointerLockElement !== canvas) return;
   const k = 0.0022 * save.sens;
@@ -1368,7 +1493,11 @@ canvas.addEventListener('mousedown', (e) => {
 });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) game.firing = false; if (e.button === 2) portalRelease('mouse'); });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
-window.addEventListener('wheel', (e) => { if (game.state === 'playing') cycleWeapon(e.deltaY > 0 ? 1 : -1); });
+let wheelAt = 0;
+window.addEventListener('wheel', () => {
+  // one switch per flick of the wheel
+  if (game.state === 'playing' && performance.now() - wheelAt > 250) { wheelAt = performance.now(); toggleFists(); }
+});
 
 // Touch controls: left half = movement stick, right half = look, plus buttons.
 const stick = { x: 0, y: 0, active: false };
@@ -1396,9 +1525,14 @@ function pauseGame() {
       // The gun / fists selector can be tapped directly.
       const inside = (id) => { const r = $(id).getBoundingClientRect(); return t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top - 6 && t.clientY <= r.bottom + 6; };
       if (game.tutorial && inside('tut')) { skipTutorial(); continue; }
-      if (inside('st-fist')) { if (!game.fists) toggleFists(); continue; }
-      // Tapping Gun with the gun already out moves on to the next weapon.
-      if (inside('st-gun')) { if (game.fists) toggleFists(); else cycleWeapon(1); continue; }
+      // The two weapon slots: tap to hold that weapon, keep the finger down to drop it.
+      const sl = inside('st-gun') ? 0 : inside('st-fist') ? 1 : -1;
+      if (sl >= 0) {
+        selectSlot(sl);
+        game.slotHold = game.slots[sl] >= 0 ? { n: sl, t: performance.now(), id: t.identifier } : null;
+        touches.set(t.identifier, { type: 'slot' });
+        continue;
+      }
       const btn = t.target.closest ? t.target.closest('[data-act]') : null;
       const act = btn ? btn.dataset.act : null;
       if (act === 'pause') pauseGame();
@@ -1411,6 +1545,7 @@ function pauseGame() {
         else if (act === 'x0') closeMyPortal(0);
         else if (act === 'x1') closeMyPortal(1);
         else if (act === 'skill') useAbility();
+        else if (act === 'grab') grab();
         else if (act === 'reload') reload();
         touches.set(t.identifier, { type: 'look', fire: act === 'fire', jump: act === 'jump', portal: act === 'portal', x: t.clientX, y: t.clientY });
       } else if (t.clientX < window.innerWidth / 2 && !stick.active) {
@@ -1450,6 +1585,7 @@ function pauseGame() {
       const s = touches.get(t.identifier);
       if (!s) continue;
       touches.delete(t.identifier);
+      if (s.type === 'slot') { if (game.slotHold && game.slotHold.id === t.identifier) game.slotHold = null; continue; }
       if (s.type === 'stick') {
         stick.x = stick.y = 0; stick.active = false;
         $('stick').classList.add('hidden');
@@ -1477,24 +1613,24 @@ function setWeapon(i, silent = false) {
   views.forEach((m, k) => { m.visible = k === i; });
   if (!silent) sfx.swap();
 }
-// Puts the gun away and the fists up, or back. While the fists are up the
-// fire button punches; picking any weapon brings the gun back.
-function toggleFists() {
-  if (game.state !== 'playing' || game.phase === 'replay') return;
-  if (game.fists) { setWeapon(game.weapon); return; }
+// Holds what is in slot n: a weapon, or fists if that hand is empty.
+function selectSlot(n, silent) {
+  game.slot = n;
+  const i = game.slots[n];
+  if (i >= 0) { setWeapon(i, silent); return; }
+  if (game.fists && fists.group.visible) return;
   rl.on = false;
   game.fists = true;
   game.swapT = 0.3;
   game.fireCd = Math.max(game.fireCd, 0.25);
   views.forEach((m) => { m.visible = false; });
   fists.group.visible = true;
-  sfx.swap();
+  if (!silent) sfx.swap();
 }
-function cycleWeapon(step) {
-  if (game.fists) { setWeapon(game.weapon); return; }
-  let i = game.weapon;
-  do { i = (i + step + WEAPONS.length) % WEAPONS.length; } while (!game.owned[i]);
-  if (i !== game.weapon) setWeapon(i);
+// Switches to the other slot.
+function toggleFists() {
+  if (game.state !== 'playing' || game.phase === 'replay') return;
+  selectSlot(1 - game.slot);
 }
 
 // Reloading happens in stages, each with its own sound and animation. The
@@ -1970,7 +2106,7 @@ const TUT = [
   { key: 'Open portal 1', pc: 'Aim at a wall and press {portal1} (or tap the right mouse button)', touch: 'Aim at a wall and tap Portal', done: () => myPortals.list[0].active },
   { key: 'Open portal 2', pc: 'Aim at another wall and press {portal2} (or hold the right mouse button)', touch: 'Aim at another wall and hold Portal', done: () => myPortals.list[1].active },
   { key: 'Go through', pc: 'Walk into either portal', touch: 'Walk into either portal', done: () => stats.trips > 0 },
-  { key: 'Grab a weapon', pc: 'Walk over the glowing pad ahead', touch: 'Walk over the glowing pad ahead', done: () => game.owned.some((o, i) => i > 0 && o) },
+  { key: 'Grab a weapon', pc: 'Go to the glowing pad ahead and press {grab}', touch: 'Go to the glowing pad ahead and tap Grab', done: () => game.owned.some((o, i) => i > 0 && o) },
   { key: 'Hit the bot', pc: 'It will not fight back. Shoot it three times', touch: 'It will not fight back. Hold Fire and hit it three times', done: () => tut.hits >= 3 },
 ];
 const tut = { step: 0, moved: 0, jet: false, hits: 0, hp: 100 };
@@ -2199,6 +2335,7 @@ function step(dt) {
     bot.update(dt);
     updateGrenades(dt);
     updatePads(dt);
+    updateDrops(dt);
     updateCasings(dt);
     if (game.tutorial) updateTutorial(dt);
     if (game.phase === 'fight') {
@@ -2252,7 +2389,7 @@ function step(dt) {
 // Hooks for automated tests.
 window.__game = {
   renderer, get isTouch() { return isTouch; }, setInputMode, stick, game, save, env, ev, rl, EVENTS, WEAPONS, replay, player, bot, myPortals, botPortals, camera, grenades, arena, shiftS, strikes,
-  get pads() { return pads; }, toggleFists, loadArena, buildPads, useAbility, shockwave, portalPress, portalRelease, tut, ABILITIES,
+  get pads() { return pads; }, toggleFists, selectSlot, dropWeapon, grab, get drops() { return drops; }, loadArena, buildPads, useAbility, shockwave, portalPress, portalRelease, tut, ABILITIES,
   step, startMatch, placePortal, keys, fire, reload, setWeapon, applyEvent, stats: () => stats,
 };
 

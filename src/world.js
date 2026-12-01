@@ -266,11 +266,11 @@ const ARENAS = [
       B(-28, 0, -28, -20, 3.2, -20, 'deck');
       arena.spawn = { player: [0, 22], bot: [0, -22] };
       arena.pads = [
-        // six weapons, each at its own spot
+        // five weapons, each at its own spot
         { kind: 'rifle', p: [-22, 0, 10] },
         { kind: 'shotgun', p: [22, 0, 10] }, { kind: 'flamer', p: [-22, 0, -10] },
         { kind: 'launcher', p: [0, 1, 0], on: centre },
-        { kind: 'rail', p: [24, 3.2, 24] }, { kind: 'bouncer', p: [-24, 3.2, -24] },
+        { kind: 'rail', p: [24, 3.2, 24] },
         { kind: 'power', p: [5, 0, 9] }, { kind: 'power', p: [-5, 0, -9] },
         { kind: 'ability', p: [14, 0, 22] }, { kind: 'ability', p: [-14, 0, -22] }, { kind: 'ability', p: [12, 0, 0] },
       ];
@@ -307,7 +307,7 @@ const ARENAS = [
       arena.pads = [
         { kind: 'rifle', p: [-23, 0, 6] },
         { kind: 'shotgun', p: [5.8, 1.2, 0] }, { kind: 'flamer', p: [-5.8, 1.2, 0] },
-        { kind: 'launcher', p: [23, 3.2, 23] }, { kind: 'bouncer', p: [-23, 3.2, -23] },
+        { kind: 'launcher', p: [23, 3.2, 23] },
         { kind: 'rail', p: [0, 3.6, 0], on: top },
         { kind: 'power', p: [23, 0, 8] }, { kind: 'power', p: [-23, 0, -8] },
         { kind: 'ability', p: [-11, 0, 0] }, { kind: 'ability', p: [11, 0, 0] }, { kind: 'ability', p: [0, 1.2, 5.8] },

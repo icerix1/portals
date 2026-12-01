@@ -9,8 +9,6 @@ export const WEAPONS = [
   { id: 'shotgun', name: 'Shotgun', mag: 6, give: 12, rate: 0.8, dmg: 6, pellets: 9, spread: 0.075, auto: false, color: 0xffc66b, snd: 'shotgun', reload: { type: 'shell', start: 0.35, each: 0.48, end: 0.45 } },
   { id: 'launcher', name: 'Grenade launcher', mag: 4, give: 4, rate: 0.85, dmg: 65, pellets: 1, spread: 0, auto: false, color: 0x9dff6b, snd: 'launch', grenade: true, reload: { type: 'mag', t: 2.3, tEmpty: 2.3 } },
   { id: 'rail', name: 'Railgun', mag: 3, give: 3, rate: 1.3, dmg: 55, pellets: 1, spread: 0, auto: false, color: 0xff7de9, snd: 'rail', rail: true, reload: { type: 'mag', t: 2.0, tEmpty: 2.0 } },
-  // `bounces`: the shot ricochets off walls. `range`: how far it reaches. `flame`: drawn as fire instead of a tracer.
-  { id: 'bouncer', name: 'Bouncer', mag: 18, give: 36, rate: 0.16, dmg: 10, pellets: 1, spread: 0.01, auto: true, color: 0x6bffd8, snd: 'bouncer', bounces: 3, chamber: true, reload: { type: 'mag', t: 1.8, tEmpty: 2.2 } },
   { id: 'flamer', name: 'Flamethrower', mag: 60, give: 60, rate: 0.06, dmg: 3, pellets: 2, spread: 0.1, auto: true, color: 0xff6a2a, snd: 'flame', range: 10, flame: true, reload: { type: 'mag', t: 2.4, tEmpty: 2.4 } },
 ];
 export const weaponIndex = (id) => WEAPONS.findIndex((w) => w.id === id);
@@ -21,6 +19,10 @@ export const newInventory = () => ({
   ammo: WEAPONS.map((w, i) => (i === 0 ? w.mag : 0)),
   reserve: WEAPONS.map((w, i) => (i === 0 ? Infinity : 0)),
   owned: WEAPONS.map((w, i) => i === 0),
+  // Two hands: at most two weapons. A slot holds a weapon index, or -1 for an
+  // empty hand, which means fists.
+  slots: [0, -1],
+  slot: 0,
 });
 
 // Fists: the melee option every fighter always has. Put the gun away and the
@@ -163,19 +165,6 @@ export function buildWeapon(id) {
       c.position.set(Math.cos(a) * 0.044, Math.sin(a) * 0.044, 0); mag.add(c);
     }
     slide = mov(B(0.1, 0.02, 0.04), STEEL, 0, 0.065, -0.14);
-  } else if (id === 'bouncer') {
-    box(0.055, 0.08, 0.32, 0, 0, -0.06, body);
-    box(0.059, 0.012, 0.2, 0, 0.012, -0.06, lit);
-    tube(0.02, 0.28, 0, 0.01, -0.35, STEEL, 10);
-    for (const z of [-0.26, -0.34, -0.42]) { tube(0.04, 0.016, 0, 0.01, z, METAL, 12); tube(0.034, 0.02, 0, 0.01, z, lit, 12); }
-    tube(0.034, 0.05, 0, 0.01, -0.5, METAL, 12, 0.022); // flared muzzle
-    box(0.02, 0.012, 0.2, 0, 0.046, -0.08, METAL);
-    box(0.008, 0.02, 0.01, 0, 0.06, -0.16, lit);
-    stock(0.19);
-    grip(0.04);
-    guard(-0.02);
-    mag = mov(B(0.034, 0.11, 0.07), STEEL, 0, -0.09, -0.1);
-    slide = mov(B(0.07, 0.016, 0.03), STEEL, 0, 0.045, 0.02);
   } else if (id === 'flamer') {
     box(0.06, 0.08, 0.3, 0, 0, -0.04, body);
     tube(0.017, 0.34, 0, 0.012, -0.36, STEEL, 8);

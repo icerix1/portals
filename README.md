@@ -30,7 +30,9 @@ The game is a web app that can be installed: on Android or a computer, the brows
 | Mouse | Aim |
 | `Space` / `Shift` | Jump (hold in the air: jetpack) / sprint |
 | Left click | Shoot; hold it to keep firing |
-| `V` or middle click | Switch between gun and fists |
+| `1` / `2` | Hold the weapon in that slot · keep it pressed to drop it |
+| `V`, wheel or middle click | Switch to the other slot |
+| `G` | Grab the weapon or ability you are standing next to |
 | `R` | Reload |
 | `1`–`8` or wheel | Switch weapon |
 | `Q` / `E` | Open the violet / green portal; press again to close it (both can be closed back to back) |
@@ -57,7 +59,8 @@ The on-screen buttons only show in touch mode. The game starts in whichever layo
 | The two small **×** buttons above it | Close portal 1 (violet) or portal 2 (green) |
 | **Skill** | Use the ability you carry |
 | **Jump** | Jump; keep it held for the jetpack |
-| Gun / Fists selector | Tap **Fists** to put the gun away, **Gun** to bring it back |
+| Slot 1 / Slot 2 | Tap a slot to hold that weapon · keep your finger on it to drop it |
+| Grab | Appears when you are next to a weapon or an ability; tap it to take it |
 | **Load** | Reload |
 | Tap **Gun** in the selector | Next weapon (when the gun is already out) |
 | Any button, held | Drag it to turn the camera while it does its thing |
@@ -113,7 +116,7 @@ It has a difficulty (how well it shoots) and a style (how it likes to fight):
 ## Movement
 
 - **Jetpack**: keep jump held once you are in the air. The fuel runs out in about a second and comes back by itself after a short pause.
-- **Fists**: the melee option you always have. A selector in the HUD shows whether the gun or the fists are up; with the fists up you see your own two round little paws on stubby arms, the fire button throws punches (alternating hands, each one stretching forward), and you run a little faster. Picking any weapon brings the gun back.
+- **Fists**: what you have in an empty slot. With the fists up you see your own two round little paws on stubby arms, the fire button throws punches (alternating hands, each one stretching forward), and you run a little faster.
 
 ## The arena moves
 
@@ -121,7 +124,14 @@ The yellow pieces of each arena shift every 20–30 seconds, after a warning: wa
 
 ## Weapons
 
-You start every round with the sidearm only. Each arena has six weapon pads, one per weapon, at fixed places; pads refill about 14 seconds after they are taken, and walking over one again tops up ammo.
+You carry at most two weapons, one per slot, and an empty slot means fists. Every round starts with the sidearm in slot 1 and fists in slot 2.
+
+- Weapons and abilities are not taken by walking over them. Get close and a prompt appears: press `G`, or tap **Grab** on a phone. Power-ups are still taken by touching them.
+- With both slots full, grabbing a weapon swaps it for the one in your hands, which is left on the floor and can be picked up again.
+- Hold a slot's button to drop that weapon and go to fists.
+- Grabbing a weapon you already carry tops up its ammo.
+
+Each arena has five weapon pads at fixed places; pads refill about 14 seconds after they are taken. The bot carries the sidearm and one other weapon, and replaces that one when it runs dry.
 
 | Weapon | Notes |
 | --- | --- |
@@ -130,7 +140,6 @@ You start every round with the sidearm only. Each arena has six weapon pads, one
 | Shotgun | Loads shell by shell |
 | Grenade launcher | Grenades bounce and go through portals; the blast also throws you |
 | Railgun | One heavy, precise shot |
-| Bouncer | Shots ricochet off walls up to three times |
 | Flamethrower | Short range and wide: hard to miss with |
 
 Holding fire keeps any of them shooting.

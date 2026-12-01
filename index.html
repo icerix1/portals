@@ -85,11 +85,10 @@
       <span id="p1" class="pd"><i></i><em data-key="portal2">E</em></span>
     </div>
 
-    <div id="arsenal"></div>
+    <div id="grab" class="hidden"><kbd data-key="grab">G</kbd><span id="grab-text"></span></div>
     <div id="stance">
-      <div class="st on" id="st-gun"><i>Gun</i><b id="st-gun-name">Sidearm</b></div>
-      <kbd data-key="fists">V</kbd>
-      <div class="st" id="st-fist"><i>Melee</i><b>Fists</b></div>
+      <div class="st on" id="st-gun"><i><kbd>1</kbd>Slot 1</i><b id="st-a">Sidearm</b><em id="st-a-ammo"></em></div>
+      <div class="st" id="st-fist"><i><kbd>2</kbd>Slot 2</i><b id="st-b">Fists</b><em id="st-b-ammo"></em></div>
     </div>
     <div id="ammo-box">
       <span class="cap" id="weapon">Sidearm</span>
@@ -111,6 +110,7 @@
       <div class="tbtn xbtn" id="b-x0" data-act="x0" aria-label="Close portal 1">×</div>
       <div class="tbtn xbtn" id="b-x1" data-act="x1" aria-label="Close portal 2">×</div>
       <div class="tbtn off" id="b-skill" data-act="skill">Skill</div>
+      <div class="tbtn hidden" id="b-grab" data-act="grab">Grab</div>
       <div class="tbtn" id="b-jump" data-act="jump">Jump</div>
       <div class="tbtn" id="b-fire" data-act="fire">Fire</div>
     </div>
@@ -327,7 +327,9 @@
           <div><kbd data-key="jump">Space</kbd><span>Jump · hold: jetpack</span></div>
           <div><kbd data-key="sprint">Shift</kbd><span>Sprint</span></div>
           <div><kbd>LMB</kbd><span>Shoot</span></div>
-          <div><kbd data-key="fists">V</kbd><span>Gun / fists</span></div>
+          <div><kbd>1</kbd><kbd>2</kbd><span>Weapon slots · hold: drop</span></div>
+          <div><kbd data-key="fists">V</kbd><span>Switch weapon</span></div>
+          <div><kbd data-key="grab">G</kbd><span>Grab / swap</span></div>
           <div><kbd data-key="reload">R</kbd><span>Reload</span></div>
           <div><kbd>1</kbd>–<kbd>8</kbd><span>Weapons</span></div>
           <div><kbd data-key="portal1">Q</kbd><kbd data-key="portal2">E</kbd><span>Open / close portal</span></div>
@@ -357,7 +359,6 @@
           <li><i style="--c:#ffc66b"></i><b>Shotgun</b> Loads shell by shell.</li>
           <li><i style="--c:#9dff6b"></i><b>Grenade launcher</b> Grenades bounce and go through portals.</li>
           <li><i style="--c:#ff7de9"></i><b>Railgun</b> One slow, heavy shot.</li>
-          <li><i style="--c:#6bffd8"></i><b>Bouncer</b> Its shots ricochet off walls up to three times.</li>
           <li><i style="--c:#ff6a2a"></i><b>Flamethrower</b> Short range, hard to miss with.</li>
         </ul>
         <h2><i>C</i>Abilities</h2>
@@ -427,7 +428,9 @@
         <div><kbd data-key="closeBoth">F</kbd><span>Close both</span></div>
         <div><kbd data-key="reload">R</kbd><span>Reload</span></div>
         <div><kbd>1</kbd>–<kbd>8</kbd><span>Weapons</span></div>
-        <div><kbd data-key="fists">V</kbd><span>Gun / fists</span></div>
+        <div><kbd>1</kbd><kbd>2</kbd><span>Weapon slots · hold: drop</span></div>
+          <div><kbd data-key="fists">V</kbd><span>Switch weapon</span></div>
+          <div><kbd data-key="grab">G</kbd><span>Grab / swap</span></div>
         <div><kbd data-key="ability">C</kbd><span>Ability</span></div>
         <div><kbd data-key="pause">P</kbd><span>Pause</span><kbd data-key="music">M</kbd><span>Music</span></div>
       </div>

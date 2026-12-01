@@ -222,7 +222,9 @@ export class Bot {
     if (!pad) {
       const wanted = (p) => {
         const i = weaponIndex(p.kind);
-        return i > 0 && (!this.inv.owned[i] || this.inv.ammo[i] + this.inv.reserve[i] < WEAPONS[i].mag);
+        // It carries the sidearm and one other weapon, so a new one is only worth
+        // the trip when it has nothing else that still shoots.
+        return i > 0 && (this.inv.owned[i] ? this.inv.ammo[i] + this.inv.reserve[i] < WEAPONS[i].mag : good === 0);
       };
       if (good === 0) {
         // Unarmed: the favourite weapon if it is not much farther than the closest one.
@@ -248,7 +250,6 @@ export class Bot {
       else if (id === 'shotgun') s = dist < 8 ? 5 : 0.4;
       else if (id === 'launcher') s = dist > 6 && dist < 20 ? 3.4 : 0.3;
       else if (id === 'rail') s = dist > 11 ? 5 : 1.8;
-      else if (id === 'bouncer') s = 2.9;
       else if (id === 'flamer') s = dist < 8.5 ? 4.6 : 0;
       const like = this.style.likes.indexOf(id);
       if (like >= 0) s += (3 - like) * 0.5;

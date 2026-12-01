@@ -583,3 +583,23 @@ body.editing .tbtn.off, body.editing .xbtn { opacity: 1; }
 .tbtn.drag { background: rgba(242, 194, 48, 0.3); border-color: var(--acc); cursor: grabbing; }
 #arsenal .w span { white-space: nowrap; }
 .logo span { white-space: nowrap; }
+
+/* ---------- Weapon slots and the grab prompt ---------- */
+#stance .st { position: relative; min-width: 118px; }
+#stance .st i { display: flex; align-items: center; gap: 6px; }
+#stance .st i kbd { font-size: 9px; padding: 0 4px; }
+#stance .st em { position: absolute; right: 8px; top: 5px; font-style: normal; font-weight: 600; font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.75; }
+body.touch #stance .st { min-width: 84px; }
+body.touch #stance .st i kbd { display: none; }
+body.touch #stance .st em { font-size: 9px; top: 3px; right: 6px; }
+#grab {
+  position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 7px 14px; font: 700 15px var(--head); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap;
+  color: var(--ink); background: var(--panel); border-bottom: 3px solid var(--acc);
+}
+body.touch #grab { display: none; }
+#b-grab {
+  left: 50%; bottom: 76px; transform: translateX(-50%); width: auto; height: 44px; padding: 0 20px; border-radius: 22px;
+  white-space: nowrap; font-size: 13px; color: var(--bg); background: var(--acc); border-color: var(--acc);
+}
+#stance .st.on i kbd { color: var(--bg); border-color: rgba(10, 13, 18, 0.5); background: transparent; }
