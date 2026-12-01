@@ -38,7 +38,7 @@
     </div>
 
     <div id="ability" class="hidden">
-      <kbd class="desktop-only">C</kbd>
+      <kbd class="desktop-only" data-key="ability">C</kbd>
       <div><b id="ab-name"></b><em id="ab-hint"></em></div>
       <span id="ab-uses"></span>
     </div>
@@ -80,21 +80,15 @@
     </div>
 
     <div id="portal-state">
-      <span id="p0" class="pd"><i></i>Q</span>
+      <span id="p0" class="pd"><i></i><em data-key="portal1">Q</em></span>
       <span class="cap">Portals</span>
-      <span id="p1" class="pd"><i></i>E</span>
+      <span id="p1" class="pd"><i></i><em data-key="portal2">E</em></span>
     </div>
 
-    <div id="arsenal">
-      <div class="w" id="slot0"><i>1</i><span>Sidearm</span><b></b></div>
-      <div class="w" id="slot1"><i>2</i><span>Pulse rifle</span><b></b></div>
-      <div class="w" id="slot2"><i>3</i><span>Shotgun</span><b></b></div>
-      <div class="w" id="slot3"><i>4</i><span>Launcher</span><b></b></div>
-      <div class="w" id="slot4"><i>5</i><span>Railgun</span><b></b></div>
-    </div>
+    <div id="arsenal"></div>
     <div id="stance">
       <div class="st on" id="st-gun"><i>Gun</i><b id="st-gun-name">Sidearm</b></div>
-      <kbd>V</kbd>
+      <kbd data-key="fists">V</kbd>
       <div class="st" id="st-fist"><i>Melee</i><b>Fists</b></div>
     </div>
     <div id="ammo-box">
@@ -140,7 +134,7 @@
     <header class="topbar">
       <div class="logo">
         <b>BREACH</b>
-        <span>Portal arena<br>Build 0.7</span>
+        <span>Portal arena<br>Build 0.8</span>
       </div>
       <nav>
         <button class="tab on" data-tab="play"><i>01</i>Play</button>
@@ -231,7 +225,7 @@
           <button class="sw" data-k="suit" data-v="#d8dbe2" style="--c:#d8dbe2" aria-label="White"></button>
           <button class="sw" data-k="suit" data-v="#39404f" style="--c:#39404f" aria-label="Graphite"></button>
         </div>
-        <h2><i>C</i>Scarf, feet and sprout</h2>
+        <h2><i>C</i>Scarf and feet</h2>
         <div class="swatches">
           <button class="sw" data-k="glow" data-v="#7de3ff" style="--c:#7de3ff" aria-label="Cyan"></button>
           <button class="sw" data-k="glow" data-v="#7dff4b" style="--c:#7dff4b" aria-label="Lime"></button>
@@ -293,7 +287,17 @@
             </div>
           </div>
         </div>
-        <h2><i>B</i>Graphics</h2>
+        <h2 class="desktop-only"><i>B</i>Keyboard</h2>
+        <div class="rules desktop-only" id="binds"></div>
+        <p class="note desktop-only">Click a key, then press the new one. If it was in use, the two swap. <button id="binds-reset" class="link">Reset the keys</button></p>
+        <h2 class="touch-only"><i>B</i>Touch buttons</h2>
+        <div class="rules touch-only">
+          <div class="rule">
+            <span>Move and resize the buttons</span>
+            <button id="layout-edit" class="opt on">Edit layout</button>
+          </div>
+        </div>
+        <h2><i>C</i>Graphics</h2>
         <div class="rules">
           <div class="rule">
             <span>Quality</span>
@@ -308,7 +312,7 @@
             <button id="install" class="opt on">Install</button>
           </div>
         </div>
-        <h2><i>C</i>Audio</h2>
+        <h2><i>D</i>Audio</h2>
         <div class="rules">
           <label class="rule slider"><span>Music</span><input type="range" data-s="music" min="0" max="1" step="0.05"><b id="music-val"></b></label>
           <label class="rule slider"><span>Effects</span><input type="range" data-s="sfx" min="0" max="1" step="0.05"><b id="sfx-val"></b></label>
@@ -319,19 +323,19 @@
       <section class="pane" data-pane="manual">
         <h2><i>A</i>Controls</h2>
         <div class="keys desktop-only">
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></div>
-          <div><kbd>Space</kbd><span>Jump · hold: jetpack</span></div>
-          <div><kbd>Shift</kbd><span>Sprint</span></div>
+          <div><kbd data-key="forward">W</kbd><kbd data-key="left">A</kbd><kbd data-key="back">S</kbd><kbd data-key="right">D</kbd><span>Move</span></div>
+          <div><kbd data-key="jump">Space</kbd><span>Jump · hold: jetpack</span></div>
+          <div><kbd data-key="sprint">Shift</kbd><span>Sprint</span></div>
           <div><kbd>LMB</kbd><span>Shoot</span></div>
-          <div><kbd>V</kbd><span>Gun / fists</span></div>
-          <div><kbd>R</kbd><span>Reload</span></div>
-          <div><kbd>1</kbd>–<kbd>5</kbd><span>Weapons</span></div>
-          <div><kbd>Q</kbd><kbd>E</kbd><span>Open / close portal</span></div>
+          <div><kbd data-key="fists">V</kbd><span>Gun / fists</span></div>
+          <div><kbd data-key="reload">R</kbd><span>Reload</span></div>
+          <div><kbd>1</kbd>–<kbd>8</kbd><span>Weapons</span></div>
+          <div><kbd data-key="portal1">Q</kbd><kbd data-key="portal2">E</kbd><span>Open / close portal</span></div>
           <div><kbd>RMB</kbd><span>Tap: portal 1 · hold: 2</span></div>
-          <div><kbd>C</kbd><span>Use ability</span></div>
-          <div><kbd>F</kbd><span>Close both</span></div>
-          <div><kbd>P</kbd><span>Pause</span></div>
-          <div><kbd>M</kbd><span>Music on / off</span></div>
+          <div><kbd data-key="ability">C</kbd><span>Use ability</span></div>
+          <div><kbd data-key="closeBoth">F</kbd><span>Close both</span></div>
+          <div><kbd data-key="pause">P</kbd><span>Pause</span></div>
+          <div><kbd data-key="music">M</kbd><span>Music on / off</span></div>
           <div><kbd>Arrows</kbd><span>Also move</span></div>
         </div>
         <div class="keys touch-only">
@@ -349,10 +353,13 @@
         <ul class="list">
           <li><i style="--c:#7de3ff"></i><b>Sidearm</b> You always carry it. Endless spare ammo.</li>
           <li><i style="--c:#ece8e1"></i><b>Fists</b> Put the gun away and the fire button throws punches. You also run a bit faster.</li>
-          <li><i style="--c:#9fe8ff"></i><b>Pulse rifle</b> Automatic. Two pads on the sides.</li>
-          <li><i style="--c:#ffc66b"></i><b>Shotgun</b> Loads shell by shell. Two pads on the sides.</li>
-          <li><i style="--c:#9dff6b"></i><b>Grenade launcher</b> On the central platform. Grenades go through portals.</li>
-          <li><i style="--c:#ff7de9"></i><b>Railgun</b> On a high corner platform: portals are the only way up.</li>
+          <li><i style="--c:#9fe8ff"></i><b>Pulse rifle</b> Automatic and steady.</li>
+          <li><i style="--c:#ffc66b"></i><b>Shotgun</b> Loads shell by shell.</li>
+          <li><i style="--c:#9dff6b"></i><b>Grenade launcher</b> Grenades bounce and go through portals.</li>
+          <li><i style="--c:#ff7de9"></i><b>Railgun</b> One slow, heavy shot.</li>
+          <li><i style="--c:#6bffd8"></i><b>Bouncer</b> Its shots ricochet off walls up to three times.</li>
+          <li><i style="--c:#ff9a3d"></i><b>Storm gun</b> Very fast and not very precise, with a huge drum.</li>
+          <li><i style="--c:#ff6a2a"></i><b>Flamethrower</b> Short range, hard to miss with.</li>
         </ul>
         <h2><i>C</i>Abilities</h2>
         <ul class="list">
@@ -360,11 +367,15 @@
           <li><i style="--c:#ff9a3d"></i><b>Shockwave</b> Hurts and throws the bot if it is close.</li>
           <li><i style="--c:#9aa7ff"></i><b>Cloak</b> The bot loses you for five seconds, or until you shoot.</li>
           <li><i style="--c:#7dffd8"></i><b>Recall</b> Snaps you back to where you were three seconds ago.</li>
+          <li><i style="--c:#c9a2ff"></i><b>Blink</b> Jumps you to the spot in your crosshair.</li>
+          <li><i style="--c:#6bc8ff"></i><b>Barrier</b> Nothing hurts you for two and a half seconds.</li>
+          <li><i style="--c:#5dff8a"></i><b>Mend</b> Gives back 60 health at once.</li>
         </ul>
-        <p class="note">Found on the triangle pads, two uses each. You carry one at a time.</p>
+        <p class="note">Found on the three triangle pads of each arena, two uses each. You carry one at a time.</p>
         <h2><i>D</i>Know this</h2>
         <ul class="list plain">
           <li><button id="tut-again" class="link">Play the practice again</button></li>
+          <li>Health comes back on its own after four seconds without being hit. There are no health packs.</li>
           <li>Portals go on walls, floors and ceilings. Both pairs work for everyone and everything.</li>
           <li>Reloading early keeps one round in the chamber and is faster than running dry.</li>
           <li>The bot plays by your rules: it fetches weapons, health and power-ups, reloads, jumps and flies.</li>
@@ -391,24 +402,35 @@
     </footer>
   </div>
 
+  <!-- ================= Touch layout editor ================= -->
+  <div id="layout-bar" class="hidden">
+    <b>Drag each button where you want it</b>
+    <div>
+      <button id="layout-smaller" class="btn">Smaller</button>
+      <button id="layout-bigger" class="btn">Bigger</button>
+      <button id="layout-reset" class="btn">Reset</button>
+      <button id="layout-done" class="btn solid">Done</button>
+    </div>
+  </div>
+
   <!-- ================= Pause ================= -->
   <div id="pause" class="screen dim hidden">
     <div class="card">
       <span class="cap">Match paused</span>
       <h3>Paused</h3>
       <div class="keys desktop-only compact">
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></div>
-        <div><kbd>Space</kbd><span>Jump · hold: jetpack</span></div>
-        <div><kbd>Shift</kbd><span>Sprint</span></div>
+        <div><kbd data-key="forward">W</kbd><kbd data-key="left">A</kbd><kbd data-key="back">S</kbd><kbd data-key="right">D</kbd><span>Move</span></div>
+        <div><kbd data-key="jump">Space</kbd><span>Jump · hold: jetpack</span></div>
+        <div><kbd data-key="sprint">Shift</kbd><span>Sprint</span></div>
         <div><kbd>LMB</kbd><span>Shoot</span></div>
         <div><kbd>RMB</kbd><span>Tap: portal 1 · hold: 2</span></div>
-        <div><kbd>Q</kbd><kbd>E</kbd><span>Portal 1 / 2 (again closes)</span></div>
-        <div><kbd>F</kbd><span>Close both</span></div>
-        <div><kbd>R</kbd><span>Reload</span></div>
-        <div><kbd>1</kbd>–<kbd>5</kbd><span>Weapons</span></div>
-        <div><kbd>V</kbd><span>Gun / fists</span></div>
-        <div><kbd>C</kbd><span>Ability</span></div>
-        <div><kbd>P</kbd><span>Pause</span><kbd>M</kbd><span>Music</span></div>
+        <div><kbd data-key="portal1">Q</kbd><kbd data-key="portal2">E</kbd><span>Portal 1 / 2 (again closes)</span></div>
+        <div><kbd data-key="closeBoth">F</kbd><span>Close both</span></div>
+        <div><kbd data-key="reload">R</kbd><span>Reload</span></div>
+        <div><kbd>1</kbd>–<kbd>8</kbd><span>Weapons</span></div>
+        <div><kbd data-key="fists">V</kbd><span>Gun / fists</span></div>
+        <div><kbd data-key="ability">C</kbd><span>Ability</span></div>
+        <div><kbd data-key="pause">P</kbd><span>Pause</span><kbd data-key="music">M</kbd><span>Music</span></div>
       </div>
       <div class="stack">
         <button id="resume" class="btn solid">Resume</button>

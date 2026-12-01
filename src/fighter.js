@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 // The fighters are not assembled from separate parts. Each one is a single
-// continuous skin: the body, cheeks, ears, paws, feet, tail, scarf and
-// backpack are described as soft shapes that melt into one another (a signed
+// continuous skin: the body, cheeks, ears, paws, feet and tail are described
+// as soft shapes that melt into one another (a signed
 // distance field with smooth unions), and one mesh is wrapped around the
 // result. Colour is painted per vertex, so the whole creature takes the
 // colours picked in the locker. Walking, floppy ears and a wave are morphs of
@@ -40,32 +40,22 @@ function fighterShapes(grumpy, pose) {
   const S = shapeList();
   S.ball([0, -0.12, 0], 0.56, FUR, 0.12, [1, 0.95, 0.97]).body = true;
   for (const sx of [-1, 1]) {
-    S.ball([sx * 0.3, -0.2, -0.34], 0.2, FUR, 0.2).body = true; // chubby cheeks
+    S.ball([sx * 0.3, -0.2, -0.34], 0.2, FUR, 0.26).body = true; // chubby cheeks
     const e = pose.ears;
-    if (grumpy) S.cone([sx * 0.2, 0.28, 0], [sx * 0.45, 0.8 - 0.07 * e, 0.3 * e], 0.17, 0.03, FUR, 0.1, 'ear');
-    else S.cone([sx * 0.17, 0.3, 0.02], [sx * 0.36, 0.9 - 0.1 * e, 0.04 + 0.34 * e], 0.108, 0.095, FUR, 0.1, 'ear');
+    if (grumpy) S.cone([sx * 0.2, 0.28, 0], [sx * 0.45, 0.8 - 0.07 * e, 0.3 * e], 0.17, 0.04, FUR, 0.16, 'ear');
+    else S.cone([sx * 0.17, 0.3, 0.02], [sx * 0.36, 0.9 - 0.1 * e, 0.04 + 0.34 * e], 0.108, 0.1, FUR, 0.16, 'ear');
     // feet, with a toe
     const leg = sx < 0 ? pose.l : pose.r;
     const f = [sx * 0.2, -0.72 + 0.05 * Math.abs(leg), -0.04 - 0.17 * leg];
-    S.cone(f, [f[0], f[1] - 0.02, f[2] - 0.14], 0.15, 0.12, ACCENT, 0.1);
+    S.cone(f, [f[0], f[1] - 0.02, f[2] - 0.14], 0.15, 0.125, ACCENT, 0.14);
   }
   // paws: the left one swings (and can wave), the right one holds the weapon
   const swing = (pose.r - pose.l) * 0.06;
-  S.cone([-0.44, -0.12, -0.05], lerp3([-0.68, -0.22, -0.1 + swing], [-0.7, 0.2, -0.08], pose.wave), 0.1, 0.108, FUR, 0.1, 'arm');
-  S.cone([0.44, -0.12, -0.05], [0.62, -0.2, -0.3], 0.1, 0.108, FUR, 0.1, 'arm');
-  if (grumpy) S.cone([0, -0.4, 0.48], [0, -0.16, 0.9], 0.11, 0.02, ACCENT, 0.1); // spiky tail
-  else S.ball([0, -0.42, 0.56], 0.165, LIGHT, 0.08); // puff tail
-  // scarf: a band round the body with a knot at the front
-  S.ring([0, -0.37, 0], 0.465, 0.085, ACCENT, 0.04);
-  S.ball([0.27, -0.4, -0.41], 0.115, ACCENT, 0.04);
-  // jetpack on the back
-  S.box([0, -0.02, 0.5], [0.15, 0.13, 0.07], 0.045, ACCENT, 0.05);
-  if (!grumpy) {
-    // a sprout between the ears
-    S.cone([0, 0.36, -0.02], [0, 0.6, -0.06], 0.05, 0.04, ACCENT, 0.05);
-    S.ball([-0.07, 0.64, -0.07], 0.085, ACCENT, 0.04, [1.2, 0.6, 0.9]);
-    S.ball([0.08, 0.66, -0.07], 0.085, ACCENT, 0.04, [1.2, 0.6, 0.9]);
-  }
+  S.cone([-0.44, -0.12, -0.05], lerp3([-0.68, -0.22, -0.1 + swing], [-0.7, 0.2, -0.08], pose.wave), 0.1, 0.108, FUR, 0.15, 'arm');
+  S.cone([0.44, -0.12, -0.05], [0.62, -0.2, -0.3], 0.1, 0.108, FUR, 0.15, 'arm');
+  if (grumpy) S.cone([0, -0.4, 0.48], [0, -0.16, 0.9], 0.11, 0.03, ACCENT, 0.14); // pointed tail
+  else S.ball([0, -0.42, 0.56], 0.165, LIGHT, 0.12); // puff tail
+  // Nothing else sticks out: the scarf is painted on, so the body stays smooth.
   return S.P;
 }
 
@@ -224,10 +214,11 @@ function paintWeights(P, pos, nor, grumpy, extras) {
       if (p.body) onBody += wt;
     }
     const sum = acc[0] + acc[1] + acc[2] + acc[3] + acc[4];
-    const [tummy, blush] = extras ? extras(x, y, z, onBody / sum) : [0, 0];
+    const [tummy, blush, band] = extras ? extras(x, y, z, onBody / sum) : [0, 0, 0];
     for (let c = 0; c < 5; c++) {
       let v = acc[c] / sum * (1 - tummy) + (c === LIGHT ? tummy : 0);
       v = v * (1 - blush) + (c === PINK ? blush : 0);
+      v = v * (1 - band) + (c === ACCENT ? band : 0);
       w[i * 5 + c] = v;
     }
   }
@@ -275,7 +266,10 @@ const skins = {};
 function skin(grumpy) {
   const key = grumpy ? 'g' : 'h';
   if (skins[key]) return skins[key];
+  // The starting sphere is turned on its side so its two poles end up at the
+  // tips of the paws rather than on top of the head.
   const dirs = new THREE.SphereGeometry(1, SEG_W, SEG_H).attributes.position.array;
+  for (let i = 0; i < dirs.length; i += 3) { const x = dirs[i], y = dirs[i + 1]; dirs[i] = y; dirs[i + 1] = -x; }
   const rest = fighterShapes(grumpy, REST);
   const base = wrap(rest, C0, SEG_W, SEG_H, dirs);
   const geo = skinGeometry(SEG_W, SEG_H, base);
@@ -289,8 +283,10 @@ function skin(grumpy) {
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.4);
   // a pale tummy and two patches of blush, painted on the body itself
   const weights = paintWeights(rest, base.pos, base.nor, grumpy, (x, y, z, onBody) => [
-    smooth(0.3, 0.22, Math.hypot(x, (y + 0.4) * 1.3, (z + 0.42) * 0.55)) * onBody * (z < 0 ? 1 : 0),
+    smooth(0.3, 0.22, Math.hypot(x, (y + 0.42) * 1.3, (z + 0.42) * 0.55)) * onBody * (z < 0 ? 1 : 0),
     Math.max(smooth(0.105, 0.06, Math.hypot(x - 0.37, (y + 0.16) * 1.5, (z + 0.42) * 0.6)), smooth(0.105, 0.06, Math.hypot(x + 0.37, (y + 0.16) * 1.5, (z + 0.42) * 0.6))) * onBody,
+    // the scarf: a band of the accent colour round the lower body
+    smooth(0.075, 0.05, Math.abs(y + 0.33 - 0.03 * Math.cos(Math.atan2(x, -z)))) * onBody,
   ]);
   // Where to pin the face: a point on the skin and the way it faces.
   const pin = (x, y, z) => {
@@ -311,6 +307,7 @@ export function paintFighter(f, fur, accent) {
   const u = f.userData;
   paint(u.geo, u.weights, fur, accent);
   u.body.emissive.set(accent);
+  u.body.sheenColor.set(fur).lerp(WHITE, 0.45);
 }
 
 // mood: 'happy' is the bunny-eared one; 'grumpy' its pointy-eared cousin.
@@ -320,7 +317,12 @@ export function makeFighter(fur, accent, mood = 'happy') {
   const base = skin(grumpy);
   // Every fighter gets its own copy of the colours, and shares everything else.
   const geo = base.geo.clone();
-  const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, emissive: accent, emissiveIntensity: 0.06 });
+  // Smooth but fluffy: a rough surface with a soft sheen at grazing angles, the
+  // way plush or velvet catches the light.
+  const body = new THREE.MeshPhysicalMaterial({
+    vertexColors: true, roughness: 0.9, metalness: 0, sheen: 0.7, sheenRoughness: 0.5, sheenColor: new THREE.Color(fur).lerp(WHITE, 0.45),
+    emissive: accent, emissiveIntensity: 0.06,
+  });
   const mesh = new THREE.Mesh(geo, body);
   // Everything that squashes and stretches together lives in `torso`.
   const torso = new THREE.Group();
@@ -410,9 +412,11 @@ export function holdWeapon(fighter, model) {
 // Returns { group, left, right, paint(fur, accent) }.
 export function makePaws(fur, accent) {
   const group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 });
+  const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, sheen: 0.7, sheenRoughness: 0.5, sheenColor: 0xdfe6f5 });
   const W = 72, H = 48, c0 = [0, -0.004, 0.07];
+  // poles along the arm: one at the knuckles, one at the elbow end
   const dirs = new THREE.SphereGeometry(1, W, H).attributes.position.array;
+  for (let i = 0; i < dirs.length; i += 3) { const y = dirs[i + 1], z = dirs[i + 2]; dirs[i + 1] = -z; dirs[i + 2] = y; }
   const parts = [];
   const make = (side) => {
     const P = pawShapes(side);

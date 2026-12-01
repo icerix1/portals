@@ -98,7 +98,8 @@ export class Bot {
     this.hp = 100; this.alive = true;
     this.mesh.visible = true;
     this.inv = newInventory();
-    this.fx = { quad: 0, haste: 0, shield: 0 };
+    this.fx = { quad: 0, haste: 0, shield: 0, guard: 0 };
+    this.regenWait = 0;
     this.jet = { fuel: 1, rest: 0 };
     this.goal = { type: 'player', x, z };
     this.hop = null; this.hopCd = 0;
@@ -186,7 +187,7 @@ export class Bot {
   // Weapons that are worth firing right now.
   _armed(i) { return i === 0 || this.inv.ammo[i] + this.inv.reserve[i] > 0; }
 
-  // Decides where to go: fight the player, or first fetch health, a power-up
+  // Decides where to go: fight the player, or first fetch a power-up, an ability
   // or a weapon from a pad, or get off the floor while it burns.
   _chooseGoal() {
     const { player, env } = this.ctx;
@@ -216,7 +217,6 @@ export class Bot {
       }
       if (best >= 0) return { type: 'safe', x: (best % N) - ARENA + 0.5, z: ((best / N) | 0) - ARENA + 0.5, y: this.h[best] };
     }
-    if (this.hp <= 45) pad = nearest((p) => p.kind === 'health');
     if (!pad) pad = nearest((p) => p.kind === 'power', 26);
     if (!pad && !this.ability) pad = nearest((p) => p.kind === 'ability', 20);
     if (!pad) {
@@ -248,6 +248,9 @@ export class Bot {
       else if (id === 'shotgun') s = dist < 8 ? 5 : 0.4;
       else if (id === 'launcher') s = dist > 6 && dist < 20 ? 3.4 : 0.3;
       else if (id === 'rail') s = dist > 11 ? 5 : 1.8;
+      else if (id === 'minigun') s = dist < 30 ? 3.5 : 1.5;
+      else if (id === 'bouncer') s = 2.9;
+      else if (id === 'flamer') s = dist < 8.5 ? 4.6 : 0;
       const like = this.style.likes.indexOf(id);
       if (like >= 0) s += (3 - like) * 0.5;
       if (s > bs) { bs = s; best = i; }
@@ -349,11 +352,13 @@ export class Bot {
       dir.x += g() * e; dir.y += g() * e; dir.z += g() * e;
       dir.normalize();
       const r = this.ctx.trace(eye, dir);
-      r.segs.forEach(([a, b], k) => this.ctx.tracer(k === 0 ? muzzle : a, b, w.rail ? 0xff7de9 : 0xff6a5a, w.rail ? 0.5 : 0.14));
-      if (r.hit) this.ctx.damagePlayer(dmg, this.pos, w.name);
+      const reached = !w.range || r.point.distanceTo(eye) <= w.range;
+      if (w.flame) this.ctx.burst(eye.clone().addScaledVector(dir, 1.5 + Math.random() * 5), 0xff7a2a, 3, 3);
+      else r.segs.forEach(([a, b], k) => this.ctx.tracer(k === 0 ? muzzle : a, b, w.rail ? 0xff7de9 : 0xff6a5a, w.rail ? 0.5 : 0.14));
+      if (r.hit && reached) this.ctx.damagePlayer(dmg, this.pos, w.name);
       else if (r.point) this.ctx.burst(r.point, 0xff6a5a, 2);
     }
-    if (w.id === 'shotgun') sfxAt('shotgun', this.pos); else if (w.rail) sfxAt('rail', this.pos); else sfxAt('botShot', this.pos);
+    if (w.id === 'shotgun') sfxAt('shotgun', this.pos); else if (w.rail) sfxAt('rail', this.pos); else if (w.flame) sfxAt('flame', this.pos); else sfxAt('botShot', this.pos);
   }
 
   _reloadTime(i) {
@@ -364,7 +369,8 @@ export class Bot {
 
   // Returns true if this hit knocked it out. A shield soaks damage first.
   damage(n) {
-    if (!this.alive) return false;
+    if (!this.alive || this.fx.guard > 0) return false; // a barrier stops everything
+    this.regenWait = 4;
     if (this.fx.shield > 0) {
       const soak = Math.min(this.fx.shield, n);
       this.fx.shield -= soak; n -= soak;
@@ -392,7 +398,10 @@ export class Bot {
     const inv = this.inv;
     this.hopCd -= dt; this.shotCd -= dt; this.pause -= dt; this.portalCd -= dt; this.swapCd -= dt; this.meleeCd -= dt;
     this.flowTimer -= dt; this.losCd -= dt; this.strafeT -= dt; this.hopT -= dt;
-    this.fx.quad = Math.max(0, this.fx.quad - dt); this.fx.haste = Math.max(0, this.fx.haste - dt);
+    this.fx.quad = Math.max(0, this.fx.quad - dt); this.fx.haste = Math.max(0, this.fx.haste - dt); this.fx.guard = Math.max(0, this.fx.guard - dt);
+    // Health comes back by itself after a few seconds without being hit.
+    this.regenWait -= dt;
+    if (active && this.regenWait <= 0 && this.hp < 100 && !this.ctx.env.noRegen) this.hp = Math.min(100, this.hp + 9 * dt);
     if (this.flowTimer <= 0) {
       this.flowTimer = 0.25;
       this.goal = this._chooseGoal();
@@ -585,8 +594,12 @@ export class Bot {
         let used = false;
         if (this.ability.id === 'shockwave') {
           if (near < 5.5 && this.los) { this.ctx.shockwave(this.pos, true); used = true; }
+        } else if (this.ability.id === 'barrier') {
+          if (this.hp < 45 && this.los) { this.fx.guard = 2.5; this.ctx.burst(this.pos, 0x6bc8ff, 24, 3); sfxAt('barrier', this.pos); used = true; }
+        } else if (this.ability.id === 'mend') {
+          if (this.hp < 50) { this.hp = Math.min(100, this.hp + 50); this.ctx.burst(this.pos, 0x5dff8a, 24, 3); sfxAt('mend', this.pos); used = true; }
         } else if (fighting && this.los && dist > 15 && this.onGround) {
-          // dash, cloak and recall all work as a dash for the bot
+          // dash, blink, cloak and recall all work as a dash for the bot
           this.vel.x = dx0 / dist * 30; this.vel.z = dz0 / dist * 30;
           this.dashT = 0.2;
           this.ctx.burst(this.pos, 0xffffff, 16, 4);

@@ -19,6 +19,8 @@ const save = {
   sens: 1, fov: 78, music: 0.5, sfx: 0.8,
   name: 'Player', suit: '#3a6bd8', glow: '#7de3ff', wins: 0, losses: 0,
   quality: 'auto', assist: true, vibrate: true, tutorial: false, career: null,
+  binds: null, // keyboard: action -> key
+  layout: {}, btnScale: 1, // touch buttons moved by the player: id -> [x, y] as fractions of the screen
 };
 const newCareer = () => ({ matches: 0, rounds: 0, roundsWon: 0, shots: 0, hits: 0, dealt: 0, taken: 0, portals: 0, trips: 0, portalKills: 0, time: 0, streak: 0, bestStreak: 0, kills: {} });
 try { Object.assign(save, JSON.parse(localStorage.getItem('breach-save')) || {}); } catch { /* storage unavailable */ }
@@ -103,7 +105,8 @@ const EYE = 0.7;
 const player = {
   pos: new THREE.Vector3(), vel: new THREE.Vector3(),
   yaw: 0, pitch: 0, roll: 0, onGround: false, hp: 100, inPortal: null, stride: 0, airT: 0,
-  fx: { quad: 0, haste: 0, shield: 0 }, // power-ups: seconds left, or shield points
+  fx: { quad: 0, haste: 0, shield: 0, guard: 0 }, // power-ups: seconds left, or shield points
+  regenWait: 0,
   jet: { fuel: 1, rest: 0 }, jetSnd: 0, punchT: 0, punchCd: 0, punchHand: 0, dashT: 0,
 };
 // Only the sidearm at the start of a round; the rest come from the pads.
@@ -120,7 +123,7 @@ const game = {
 const newStats = () => ({ shots: 0, hits: 0, dealt: 0, taken: 0, portals: 0, trips: 0, time: 0 });
 let stats = newStats();
 // Things the current event changes; the bot reads it too.
-const env = { gravity: 22, invert: false, sight: 80, aimMul: 1, ice: false, lava: false, cloak: 0 };
+const env = { gravity: 22, invert: false, sight: 80, aimMul: 1, ice: false, lava: false, cloak: 0, noRegen: false };
 
 // The player's body: shown in the lobby, through portals and in the replay.
 const avatar = makeFighter(save.suit, save.glow);
@@ -234,6 +237,9 @@ const ABILITIES = {
   shockwave: { name: 'Shockwave', color: 0xff9a3d, hint: 'Blasts the bot away' },
   cloak: { name: 'Cloak', color: 0x9aa7ff, hint: 'The bot loses you' },
   recall: { name: 'Recall', color: 0x7dffd8, hint: 'Back to where you were' },
+  blink: { name: 'Blink', color: 0xc9a2ff, hint: 'Jump to where you look' },
+  barrier: { name: 'Barrier', color: 0x6bc8ff, hint: 'Nothing hurts you for a moment' },
+  mend: { name: 'Mend', color: 0x5dff8a, hint: 'A burst of health' },
 };
 const padGroup = new THREE.Group();
 padGroup.visible = false;
@@ -349,7 +355,8 @@ function updatePads(dt) {
 
 // ---------- Bot ----------
 function hurtPlayer(n, from, weaponName = 'Pulse rifle') {
-  if (game.state !== 'playing' || game.phase !== 'fight' || game.tutorial) return;
+  if (game.state !== 'playing' || game.phase !== 'fight' || game.tutorial || player.fx.guard > 0) return;
+  player.regenWait = 4;
   if (player.fx.shield > 0) {
     // The shield soaks damage first.
     const soak = Math.min(player.fx.shield, n);
@@ -390,6 +397,7 @@ castShadows(bot.mesh);
 const botHit = (o, d, t) => (bot.alive ? rayFighter(o, d, t, bot.pos) : null);
 
 // ---------- HUD ----------
+$('arsenal').innerHTML = WEAPONS.map((w, i) => `<div class="w" id="slot${i}"><i>${i + 1}</i><span>${w.name}</span><b></b></div>`).join('');
 // Vibration on phones that support it.
 function buzz(pattern) {
   if (isTouch && save.vibrate && navigator.vibrate) { try { navigator.vibrate(pattern); } catch { /* unsupported */ } }
@@ -461,6 +469,7 @@ function updateHud() {
   const hp = Math.max(0, Math.ceil(player.hp));
   txt('hp-num', hp);
   $('vitals').classList.toggle('low', hp <= 30);
+  $('vitals').classList.toggle('regen', hp < 100 && player.regenWait <= 0 && !env.noRegen && game.phase === 'fight');
   const segs = $('hp-segs').children;
   for (let i = 0; i < segs.length; i++) segs[i].classList.toggle('on', hp > i * 10);
   const w = WEAPONS[game.weapon];
@@ -483,7 +492,7 @@ function updateHud() {
   wid('jet-fill', `${player.jet.fuel * 100}%`);
   $('jet').classList.toggle('low', player.jet.fuel < 0.2);
   const fx = player.fx;
-  const buffs = [fx.shield > 0 ? `Shield ${Math.ceil(fx.shield)}` : '', fx.quad > 0 ? `Damage ×2 · ${Math.ceil(fx.quad)}s` : '', fx.haste > 0 ? `Haste · ${Math.ceil(fx.haste)}s` : '', env.cloak > 0 ? `Cloaked · ${Math.ceil(env.cloak)}s` : ''].filter(Boolean).join('   ');
+  const buffs = [fx.guard > 0 ? `Barrier · ${Math.ceil(fx.guard)}s` : '', fx.shield > 0 ? `Shield ${Math.ceil(fx.shield)}` : '', fx.quad > 0 ? `Damage ×2 · ${Math.ceil(fx.quad)}s` : '', fx.haste > 0 ? `Haste · ${Math.ceil(fx.haste)}s` : '', env.cloak > 0 ? `Cloaked · ${Math.ceil(env.cloak)}s` : ''].filter(Boolean).join('   ');
   if ($('buffs').textContent !== buffs) txt('buffs', buffs);
   const ab = game.ability;
   $('ability').classList.toggle('hidden', !ab);
@@ -761,7 +770,8 @@ function startRound() {
   player.pos.set(arena.spawn.player[0], HY + 0.01, arena.spawn.player[1]);
   player.vel.set(0, 0, 0);
   player.yaw = 0; player.pitch = 0; player.roll = 0; player.hp = 100; player.inPortal = null;
-  player.fx.quad = player.fx.haste = player.fx.shield = 0;
+  player.fx.quad = player.fx.haste = player.fx.shield = player.fx.guard = 0;
+  player.regenWait = 0; env.noRegen = false;
   player.jet.fuel = 1; player.punchT = 0;
   bot.diff = DIFFICULTY[save.difficulty];
   bot.reset(arena.spawn.bot[0], arena.spawn.bot[1], STYLES[game.botStyle]);
@@ -772,6 +782,7 @@ function startRound() {
   if (game.tutorial) beginTutorial();
 }
 function showScreen(name) {
+  if (name !== 'hud') $('layout-bar').classList.add('hidden');
   for (const id of ['gate', 'menu', 'over', 'pause']) $(id).classList.toggle('hidden', id !== name);
   $('hud').classList.toggle('hidden', name !== 'hud' && name !== 'pause');
 }
@@ -883,6 +894,7 @@ function updateFlow(dt) {
     if (!game.sudden && !game.tutorial && game.roundTime > 100) {
       game.sudden = true;
       player.hp = Math.min(player.hp, 1); bot.hp = Math.min(bot.hp, 1);
+      env.noRegen = true; // and nothing heals from here on
       player.fx.shield = 0; bot.fx.shield = 0;
       announce('Sudden death', 'The next hit wins', 2);
       sfx.warn();
@@ -1091,6 +1103,7 @@ function applyQuality() {
   if (game.state === 'menu' || game.state === 'gate' || game.state === 'over') enterLobby();
 }
 function setOption(key, raw) {
+  if (!OPTION_VALUES[key]) return; // a button styled like an option, not an option
   const v = OPTION_VALUES[key].find((x) => String(x) === String(raw));
   if (v === undefined) return;
   save[key] = v;
@@ -1151,6 +1164,70 @@ $('enter').addEventListener('click', () => {
   showScreen('menu');
 });
 $('fs').addEventListener('click', toggleFullscreen);
+// Keyboard settings (the list itself is drawn once the bindings are loaded, further down)
+$('binds').addEventListener('click', (e) => {
+  const b = e.target.closest('.bind');
+  if (!b) return;
+  rebinding = rebinding === b.dataset.a ? null : b.dataset.a;
+  renderBinds();
+});
+$('binds-reset').addEventListener('click', () => { save.binds = null; rebuildBinds(); persist(); renderBinds(); });
+
+// Touch layout: every on-screen button can be dragged to a new place and
+// they can all be made bigger or smaller.
+const LAYOUT_IDS = ['b-fire', 'b-jump', 'b-portal', 'b-x0', 'b-x1', 'b-reload', 'b-skill', 'b-pause'];
+function applyLayout() {
+  for (const id of LAYOUT_IDS) {
+    const el = $(id), at = save.layout[id];
+    if (at) {
+      el.style.left = `${at[0] * 100}%`; el.style.top = `${at[1] * 100}%`;
+      el.style.right = 'auto'; el.style.bottom = 'auto';
+      el.style.translate = '-50% -50%';
+    } else {
+      for (const k of ['left', 'top', 'right', 'bottom', 'translate']) el.style[k] = '';
+    }
+    el.style.scale = save.btnScale === 1 ? '' : String(save.btnScale);
+  }
+}
+function openLayoutEditor() {
+  game.state = 'layout';
+  document.body.classList.add('editing');
+  showScreen('hud');
+  $('layout-bar').classList.remove('hidden');
+}
+function closeLayoutEditor() {
+  persist();
+  document.body.classList.remove('editing');
+  $('layout-bar').classList.add('hidden');
+  game.state = 'menu';
+  showScreen('menu');
+}
+{
+  let drag = null;
+  for (const id of LAYOUT_IDS) {
+    $(id).addEventListener('pointerdown', (e) => {
+      if (game.state !== 'layout') return;
+      drag = id;
+      $(id).setPointerCapture(e.pointerId);
+      $(id).classList.add('drag');
+      e.preventDefault();
+    });
+    $(id).addEventListener('pointermove', (e) => {
+      if (drag !== id) return;
+      save.layout[id] = [clampN(e.clientX / window.innerWidth, 0.03, 0.97), clampN(e.clientY / window.innerHeight, 0.05, 0.95)];
+      applyLayout();
+    });
+    const drop = () => { if (drag === id) { drag = null; $(id).classList.remove('drag'); } };
+    $(id).addEventListener('pointerup', drop);
+    $(id).addEventListener('pointercancel', drop);
+  }
+}
+$('layout-edit').addEventListener('click', openLayoutEditor);
+$('layout-done').addEventListener('click', closeLayoutEditor);
+$('layout-reset').addEventListener('click', () => { save.layout = {}; save.btnScale = 1; applyLayout(); });
+$('layout-smaller').addEventListener('click', () => { save.btnScale = Math.max(0.7, +(save.btnScale - 0.1).toFixed(2)); applyLayout(); });
+$('layout-bigger').addEventListener('click', () => { save.btnScale = Math.min(1.5, +(save.btnScale + 0.1).toFixed(2)); applyLayout(); });
+applyLayout();
 $('tut-again').addEventListener('click', () => { save.tutorial = false; persist(); startMatch(); });
 // Installing as an app: browsers that support it hand us a prompt to show later.
 let installPrompt = null;
@@ -1177,6 +1254,61 @@ $('resume').addEventListener('click', () => {
 
 // ---------- Input ----------
 const keys = {};
+// Keyboard bindings. The rest of the code keeps thinking in the default keys
+// (W, Space, Q...); a pressed key is translated to the default key of
+// whatever action it is bound to.
+const ACTIONS = [
+  ['forward', 'Move forward', 'KeyW'], ['back', 'Move back', 'KeyS'], ['left', 'Move left', 'KeyA'], ['right', 'Move right', 'KeyD'],
+  ['jump', 'Jump / jetpack', 'Space'], ['sprint', 'Sprint', 'ShiftLeft'],
+  ['portal1', 'Portal 1', 'KeyQ'], ['portal2', 'Portal 2', 'KeyE'], ['closeBoth', 'Close both portals', 'KeyF'],
+  ['reload', 'Reload', 'KeyR'], ['fists', 'Gun / fists', 'KeyV'], ['ability', 'Use ability', 'KeyC'],
+  ['pause', 'Pause', 'KeyP'], ['music', 'Music on / off', 'KeyM'],
+];
+const DEFAULT_KEYS = new Set(ACTIONS.map((a) => a[2]));
+let keyToDefault = {};
+function rebuildBinds() {
+  if (!save.binds) save.binds = {};
+  for (const [id, , def] of ACTIONS) if (!save.binds[id]) save.binds[id] = def;
+  keyToDefault = {};
+  for (const [id, , def] of ACTIONS) keyToDefault[save.binds[id]] = def;
+}
+function canon(code) {
+  if (code in keyToDefault) return keyToDefault[code];
+  return DEFAULT_KEYS.has(code) ? 'Unbound' : code; // a default key that was given away does nothing
+}
+function keyName(code) {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
+  const names = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'R Shift', ControlLeft: 'Ctrl', ControlRight: 'R Ctrl', AltLeft: 'Alt', AltRight: 'R Alt',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Tab: 'Tab', Backspace: 'Back', CapsLock: 'Caps' };
+  return names[code] || code;
+}
+// Shows the current keys wherever the page mentions one, and in the settings list.
+let rebinding = null;
+function renderBinds() {
+  document.querySelectorAll('[data-key]').forEach((el) => { el.textContent = keyName(save.binds[el.dataset.key]); });
+  $('binds').innerHTML = ACTIONS.map(([id, label]) =>
+    `<div class="rule"><span>${label}</span><button class="opt bind${rebinding === id ? ' on' : ''}" data-a="${id}">${rebinding === id ? 'Press a key…' : keyName(save.binds[id])}</button></div>`).join('');
+}
+function bindKey(id, code) {
+  // If the key was doing something else, the two actions swap keys.
+  const other = ACTIONS.find((a) => a[0] !== id && save.binds[a[0]] === code);
+  if (other) save.binds[other[0]] = save.binds[id];
+  save.binds[id] = code;
+  rebuildBinds();
+  persist();
+}
+rebuildBinds();
+renderBinds();
+window.addEventListener('keydown', (e) => {
+  if (!rebinding) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.code !== 'Escape') bindKey(rebinding, e.code);
+  rebinding = null;
+  renderBinds();
+}, { capture: true });
 let muted = false;
 // Which layout is showing follows the last kind of input used: touching the
 // screen brings up the on-screen controls, a real mouse or a key puts them away.
@@ -1201,24 +1333,25 @@ window.addEventListener('keydown', () => { if (performance.now() - lastTouch > 1
 window.addEventListener('keydown', (e) => {
   if (e.target === $('name')) return;
   if (game.state !== 'playing') return;
-  if (game.phase === 'replay') { if (e.code === 'Space' || e.code === 'Enter') finishReplay(); return; }
-  keys[e.code] = true;
-  if (e.code === 'KeyQ') placePortal(0);
-  else if (e.code === 'KeyE') placePortal(1);
-  else if (e.code === 'KeyF') {
+  if (game.phase === 'replay') { if (canon(e.code) === 'Space' || e.code === 'Enter') finishReplay(); return; }
+  const code = canon(e.code);
+  keys[code] = true;
+  if (code === 'KeyQ') placePortal(0);
+  else if (code === 'KeyE') placePortal(1);
+  else if (code === 'KeyF') {
     if (player.inPortal && player.inPortal.pair === myPortals) ejectPlayer();
     myPortals.clear();
     sfx.portalFail();
-  } else if (e.code === 'KeyR') reload();
-  else if (e.code === 'KeyV') toggleFists();
-  else if (e.code === 'KeyC') useAbility();
-  else if (e.code === 'KeyP') { if (document.pointerLockElement) document.exitPointerLock(); else pauseGame(); }
-  else if (e.code === 'KeyM') { muted = !muted; setVolume('music', muted ? 0 : save.music); toast(muted ? 'Music off' : 'Music on', 0.8); }
+  } else if (code === 'KeyR') reload();
+  else if (code === 'KeyV') toggleFists();
+  else if (code === 'KeyC') useAbility();
+  else if (code === 'KeyP') { if (document.pointerLockElement) document.exitPointerLock(); else pauseGame(); }
+  else if (code === 'KeyM') { muted = !muted; setVolume('music', muted ? 0 : save.music); toast(muted ? 'Music off' : 'Music on', 0.8); }
   else if (e.code === 'Enter' && game.tutorial) skipTutorial();
-  else if (/^Digit[1-5]$/.test(e.code)) setWeapon(Number(e.code[5]) - 1);
-  if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
+  else if (/^Digit[1-9]$/.test(code) && Number(code[5]) <= WEAPONS.length) setWeapon(Number(code[5]) - 1);
+  if (code === 'Space' || e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
 });
-window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('keyup', (e) => { keys[canon(e.code)] = false; keys[e.code] = false; });
 window.addEventListener('mousemove', (e) => {
   if (game.state !== 'playing' || document.pointerLockElement !== canvas) return;
   const k = 0.0022 * save.sens;
@@ -1549,6 +1682,29 @@ function useAbility() {
   } else if (ab.id === 'cloak') {
     env.cloak = 5;
     sfx.cloak();
+  } else if (ab.id === 'blink') {
+    // Blink: straight to the spot in the crosshair, up to 18 m away.
+    camera.updateMatrixWorld();
+    const { origin, dir } = aim();
+    const hit = rayBoxes(origin, dir, 18);
+    const d = Math.max(0, (hit ? hit.t : 18) - 0.7);
+    if (d < 1) return;
+    if (player.inPortal) ejectPlayer();
+    burst(player.pos, 0xc9a2ff, 26, 5);
+    player.pos.addScaledVector(dir, d);
+    player.inPortal = null;
+    player.vel.y = Math.max(player.vel.y, 0);
+    burst(player.pos, 0xc9a2ff, 26, 5);
+    sfx.blink();
+  } else if (ab.id === 'barrier') {
+    player.fx.guard = 2.5;
+    burst(player.pos, 0x6bc8ff, 30, 4);
+    sfx.barrier();
+  } else if (ab.id === 'mend') {
+    if (player.hp >= 100) return;
+    player.hp = Math.min(100, player.hp + 60);
+    burst(player.pos, 0x5dff8a, 30, 4);
+    sfx.mend();
   } else {
     // Recall: back to where you stood about three seconds ago.
     const past = rec.frames[0];
@@ -1601,7 +1757,7 @@ function fire() {
   stats.shots++;
   env.cloak = 0; // shooting gives you away
   if (w.id === 'shotgun' || w.rail) game.shake = Math.max(game.shake, 0.22);
-  if (w.id === 'pistol' || w.id === 'rifle' || w.id === 'shotgun') spawnCasing();
+  if (!w.grenade && !w.rail && !w.flame) spawnCasing();
   sfx[w.snd]();
   muzzle.color.set(w.color); muzzle.intensity = 40;
   camera.updateMatrixWorld();
@@ -1616,8 +1772,12 @@ function fire() {
       const d = dir.clone()
         .addScaledVector(right, (Math.random() - 0.5) * 2 * w.spread)
         .addScaledVector(up, (Math.random() - 0.5) * 2 * w.spread).normalize();
-      const r = tracePortals(origin, d, 200, botHit);
-      r.segs.forEach(([a, b], k) => addTracer(k === 0 ? muzzlePos() : a, b, w.color, w.rail ? 0.55 : 0.09));
+      const r = tracePortals(origin, d, w.range || 200, botHit, w.bounces || 0);
+      if (w.flame) {
+        // fire: a spray of sparks along the jet instead of a tracer
+        const end = r.segs[0][1], from = muzzlePos();
+        for (let k = 0; k < 3; k++) burst(from.clone().lerp(end, 0.15 + Math.random() * 0.85), k ? 0xff7a2a : 0xffd24b, 2, 2.5);
+      } else r.segs.forEach(([a, b], k) => addTracer(k === 0 ? muzzlePos() : a, b, w.color, w.rail ? 0.55 : 0.09));
       if (r.hit) {
         hitAny = true;
         via = via || r.via;
@@ -1628,7 +1788,7 @@ function fire() {
           total += dmg; where = r.point;
           if (bot.damage(dmg)) killed = true;
         }
-      } else if (r.point && r.wall) {
+      } else if (r.point && r.wall && !w.flame) {
         burst(r.point, w.color, w.rail ? 14 : 3, 2);
       }
     }
@@ -1803,10 +1963,10 @@ function updatePortalHold() {
 // A short guided practice, shown the first time: the bot stands still as a
 // target and each step is ticked off as soon as it is done.
 const TUT = [
-  { key: 'Move around', pc: 'W A S D to move, the mouse to look', touch: 'Drag the left side to move, the right side to look', done: () => tut.moved > 6 },
-  { key: 'Use the jetpack', pc: 'Jump with Space, then keep it held', touch: 'Tap Jump, then keep it held', done: () => tut.jet },
-  { key: 'Open portal 1', pc: 'Aim at a wall and press Q (or tap the right mouse button)', touch: 'Aim at a wall and tap Portal', done: () => myPortals.list[0].active },
-  { key: 'Open portal 2', pc: 'Aim at another wall and press E (or hold the right mouse button)', touch: 'Aim at another wall and hold Portal', done: () => myPortals.list[1].active },
+  { key: 'Move around', pc: '{forward} {left} {back} {right} to move, the mouse to look', touch: 'Drag the left side to move, the right side to look', done: () => tut.moved > 6 },
+  { key: 'Use the jetpack', pc: 'Jump with {jump}, then keep it held', touch: 'Tap Jump, then keep it held', done: () => tut.jet },
+  { key: 'Open portal 1', pc: 'Aim at a wall and press {portal1} (or tap the right mouse button)', touch: 'Aim at a wall and tap Portal', done: () => myPortals.list[0].active },
+  { key: 'Open portal 2', pc: 'Aim at another wall and press {portal2} (or hold the right mouse button)', touch: 'Aim at another wall and hold Portal', done: () => myPortals.list[1].active },
   { key: 'Go through', pc: 'Walk into either portal', touch: 'Walk into either portal', done: () => stats.trips > 0 },
   { key: 'Grab a weapon', pc: 'Walk over the glowing pad ahead', touch: 'Walk over the glowing pad ahead', done: () => game.owned.some((o, i) => i > 0 && o) },
   { key: 'Hit the bot', pc: 'It will not fight back. Shoot it three times', touch: 'It will not fight back. Hold Fire and hit it three times', done: () => tut.hits >= 3 },
@@ -1816,7 +1976,7 @@ function showTutStep() {
   const st = TUT[tut.step];
   $('tut-count').textContent = `${tut.step + 1} / ${TUT.length}`;
   $('tut-key').textContent = st.key;
-  $('tut-text').textContent = isTouch ? st.touch : st.pc;
+  $('tut-text').textContent = isTouch ? st.touch : st.pc.replace(/\{(\w+)\}/g, (_, id) => keyName(save.binds[id]));
 }
 function beginTutorial() {
   Object.assign(tut, { step: 0, moved: 0, jet: false, hits: 0, hp: 100 });
@@ -1918,7 +2078,10 @@ function updatePlayer(dt) {
   const v = player.vel;
   const wasGround = player.onGround, fall = v.y;
   player.airT = player.onGround ? 0 : player.airT + dt;
-  player.fx.quad = Math.max(0, player.fx.quad - dt); player.fx.haste = Math.max(0, player.fx.haste - dt);
+  player.fx.quad = Math.max(0, player.fx.quad - dt); player.fx.haste = Math.max(0, player.fx.haste - dt); player.fx.guard = Math.max(0, player.fx.guard - dt);
+  // Health comes back by itself after a few seconds without being hit.
+  player.regenWait -= dt;
+  if (game.phase === 'fight' && player.regenWait <= 0 && player.hp > 0 && player.hp < 100 && !env.noRegen) player.hp = Math.min(100, player.hp + 9 * dt);
   if (player.onGround) {
     player.dashT -= dt;
     const k = player.dashT > 0 ? 0 : 1 - Math.exp(-(env.ice ? 1.3 : 12) * dt);

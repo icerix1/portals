@@ -559,3 +559,26 @@ body.touch .tab { padding: 0 8px; font-size: 13px; }
 .card:has(.compact) { width: min(520px, 92vw); }
 .keys.compact { grid-template-columns: repeat(2, 1fr); margin-bottom: 16px; padding: 10px 12px; gap: 7px 10px; font-size: 12px; }
 .keys.compact kbd + span + kbd { margin-left: 10px; }
+
+/* ---------- Key bindings, touch layout editor, regeneration ---------- */
+.pd em { position: relative; font-style: normal; }
+.bind { min-width: 84px; }
+.bind.on { animation: wait-key 0.8s steps(2) infinite; }
+@keyframes wait-key { 50% { opacity: 0.55; } }
+.note .link { margin-left: 4px; }
+#vitals.regen .plus { background: #5dff8a; }
+#vitals.regen .segs i.on { background: #b9ffcf; }
+#layout-bar {
+  position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 5; display: grid; gap: 8px; justify-items: center;
+  padding: 10px 14px; background: var(--panel); border: 1px solid var(--acc); font-family: var(--head);
+}
+#layout-bar b { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; }
+#layout-bar div { display: flex; gap: 6px; }
+#layout-bar .btn { padding: 7px 12px; font-size: 13px; }
+/* While editing, the buttons show and can be grabbed whatever the device. */
+body.editing #touch { display: block; position: absolute; inset: 0; pointer-events: auto; }
+body.editing #hud > :not(#touch) { opacity: 0.25; }
+body.editing .tbtn { touch-action: none; cursor: grab; outline: 1px dashed var(--faint); outline-offset: 4px; }
+body.editing .tbtn.off, body.editing .xbtn { opacity: 1; }
+.tbtn.drag { background: rgba(242, 194, 48, 0.3); border-color: var(--acc); cursor: grabbing; }
+#arsenal .w span { white-space: nowrap; }

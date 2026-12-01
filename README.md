@@ -32,7 +32,7 @@ The game is a web app that can be installed: on Android or a computer, the brows
 | Left click | Shoot; hold it to keep firing |
 | `V` or middle click | Switch between gun and fists |
 | `R` | Reload |
-| `1`–`5` or wheel | Switch weapon |
+| `1`–`8` or wheel | Switch weapon |
 | `Q` / `E` | Open the violet / green portal; press again to close it (both can be closed back to back) |
 | Right click | Quick click: portal 1 · hold: portal 2 (places or moves it) |
 | `C` | Use the ability you carry |
@@ -41,6 +41,8 @@ The game is a web app that can be installed: on Android or a computer, the brows
 | `Esc` or `P` | Pause |
 | `M` | Music on / off |
 | Arrow keys | Move, same as `W` `A` `S` `D` |
+
+Every key in the table can be changed in Settings → Keyboard: click a key and press the new one (if it was already in use, the two swap). The mouse buttons, the number keys and the arrows are fixed.
 
 The on-screen buttons only show in touch mode. The game starts in whichever layout fits the device's main pointer and then follows what you actually use: touching the screen brings the buttons up, moving a mouse or pressing a key puts them away. The pause screen lists the keys.
 
@@ -61,22 +63,24 @@ The on-screen buttons only show in touch mode. The game starts in whichever layo
 | Any button, held | Drag it to turn the camera while it does its thing |
 | **II** | Pause |
 
+The buttons can be moved and resized: Settings → Touch buttons → Edit layout, then drag each one where you want it.
+
 ## Lobby
 
 The game opens on an entry screen: its button starts the audio and switches to fullscreen (browsers only allow both after a tap). A fullscreen toggle also sits in the lobby's top bar.
 
-The fighters are round little creatures with long ears, huge sparkly eyes, a cat smile, a scarf and a puff of a tail. Yours has floppy bunny ears and a glowing sprout on its head; the bot is the grumpy cousin with pointed ears, a fang and a spiky tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
+The fighters are round little creatures with long ears, huge sparkly eyes, a cat smile and a tail. Their bodies are completely smooth, with a soft sheen that makes them read as plush; the scarf is painted on. Yours has floppy bunny ears; the bot is the grumpy cousin with pointed ears, a fang and a pointed tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
 
-Each fighter is one continuous skin, not parts stuck together (and so are the first-person paws): the body, cheeks, ears, paws, feet, tail, scarf and backpack are soft shapes that melt into each other, and a single mesh is wrapped around the result when the game loads. Walking, floppy ears and the wave are morphs of that skin. Only the eyes, nose and mouth sit on top.
+Each fighter is one continuous skin, not parts stuck together (and so are the first-person paws): the body, cheeks, ears, paws, feet and tail are soft shapes that melt into each other, and a single mesh is wrapped around the result when the game loads. Walking, floppy ears and the wave are morphs of that skin. Only the eyes, nose and mouth sit on top.
 
 The first time you press Play you get a short practice: seven steps (move, jetpack, both portals, go through, grab a weapon, hit the bot) against a bot that stands still. It can be skipped, and replayed from the Manual tab.
 
 The menu shows your character standing in the arena, with five tabs:
 
 - **Play**: game mode and match rules (bot difficulty, bot style, rounds to win, random events).
-- **Locker**: callsign, fur colour and accent colour, applied live to the whole character: the fur pick also tints the tummy, paws, tail and ears; the accent pick colours the scarf, feet, backpack and sprout.
+- **Locker**: callsign, fur colour and accent colour, applied live to the whole character: the fur pick also tints the tummy, paws, tail and ears; the accent pick colours the scarf and feet.
 - **Career**: totals across every match: record, win rate, rounds, best streak, accuracy, damage, favourite weapon, portal kills.
-- **Settings**: look sensitivity, field of view, invert look, aim assist and vibration (touch), graphics quality, music and effects volume.
+- **Settings**: look sensitivity, field of view, invert look, aim assist and vibration (touch), keyboard bindings, touch button layout, graphics quality, music and effects volume.
 - **Manual**: controls, where each weapon is, and the things worth knowing.
 
 Settings, the character and the win/loss record are kept in the browser's local storage.
@@ -93,7 +97,7 @@ Settings, the character and the win/loss record are kept in the browser's local 
 
 The bot plays by the same rules as you: same body and physics, same jetpack, same inventory.
 
-- It starts with the sidearm and goes to the pads for weapons, health when it is hurt, and power-ups.
+- It starts with the sidearm and goes to the pads for weapons, abilities and power-ups.
 - It reloads (which leaves it unable to shoot for a moment), switches weapon by range, jumps, and uses the jetpack to climb.
 - It can also punch you if you get too close, and hit you with shots through a portal.
 - When you are far away or out of sight it opens one portal near you and one next to itself, then walks through to flank you.
@@ -117,17 +121,24 @@ The yellow pieces of each arena shift every 20–30 seconds, after a warning: wa
 
 ## Weapons
 
-You start every round with the sidearm only. Everything else sits on a pad at a fixed place in the arena and has to be picked up there; pads refill after a few seconds and walking over one again tops up ammo.
+You start every round with the sidearm only. Each arena has seven weapon pads, one per weapon, at fixed places; pads refill about 14 seconds after they are taken, and walking over one again tops up ammo.
 
-| Weapon | Where | Notes |
-| --- | --- | --- |
-| Sidearm | Always carried | Semi-automatic, endless spare ammo |
-| Pulse rifle | Two pads on the sides | Automatic |
-| Shotgun | Two pads on the sides | Loads shell by shell |
-| Grenade launcher | Central platform | Grenades bounce and go through portals; the blast also throws you |
-| Railgun | A high corner platform | One heavy, precise shot. Portals are the only way up |
+| Weapon | Notes |
+| --- | --- |
+| Sidearm | Always carried. Endless spare ammo |
+| Pulse rifle | Automatic and steady |
+| Shotgun | Loads shell by shell |
+| Grenade launcher | Grenades bounce and go through portals; the blast also throws you |
+| Railgun | One heavy, precise shot |
+| Bouncer | Shots ricochet off walls up to three times |
+| Storm gun | Very fast, loose, with a 90-round drum |
+| Flamethrower | Short range and wide: hard to miss with |
 
-Health packs sit on their own green pads.
+Holding fire keeps any of them shooting.
+
+### Health
+
+There are no health packs. Health comes back on its own, for both fighters, after four seconds without being hit (until sudden death starts).
 
 ### Power-ups
 
@@ -148,12 +159,15 @@ Reloads happen in stages, each with its own sound and animation, and the ammo on
 
 ### Abilities
 
-Triangle pads hand out a random ability, about every 25 seconds. You carry one at a time, with two uses. The bot can take them too.
+Three triangle pads per arena hand out a random ability, and refill about 25 seconds after being taken. You carry one at a time, with two uses. The bot can take them too.
 
 - **Dash**: a burst of speed in the direction you look.
 - **Shockwave**: hurts and throws the bot if it is close and in sight.
 - **Cloak**: the bot loses you for five seconds, or until you shoot.
 - **Recall**: snaps you back to where you were about three seconds ago.
+- **Blink**: jumps you to the spot in your crosshair, up to 18 m away.
+- **Barrier**: nothing hurts you for two and a half seconds.
+- **Mend**: gives back 60 health at once.
 
 ## Feel
 

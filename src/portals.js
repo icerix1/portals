@@ -244,14 +244,14 @@ export class PortalPair {
   }
 }
 
-// Shot ray that travels through linked portals (up to 5 hops).
+// Shot ray that travels through linked portals, and off walls if `bounces` is set.
 // hitTest(o, d, maxT) returns the distance to the target, or null.
 const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
-export function tracePortals(origin, dir, maxDist, hitTest) {
+export function tracePortals(origin, dir, maxDist, hitTest, bounces = 0) {
   const segs = [];
   const o = origin.clone(), d = dir.clone();
   let remain = maxDist, via = false;
-  for (let hop = 0; hop < 5; hop++) {
+  for (let hop = 0; hop < 9; hop++) {
     const wall = rayBoxes(o, d, remain);
     let tEnd = wall ? wall.t : remain;
     let ph = null;
@@ -278,6 +278,14 @@ export function tracePortals(origin, dir, maxDist, hitTest) {
     }
     const end = o.clone().addScaledVector(d, tEnd);
     segs.push([o.clone(), end]);
+    if (wall && bounces > 0) {
+      // ricochet: mirror the direction on the wall and carry on
+      bounces--;
+      d.addScaledVector(wall.normal, -2 * d.dot(wall.normal));
+      o.copy(end).addScaledVector(wall.normal, 0.02);
+      remain -= tEnd;
+      continue;
+    }
     return { segs, hit: false, point: end, wall, via };
   }
   return { segs, hit: false, via };
