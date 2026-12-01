@@ -69,7 +69,7 @@ The buttons can be moved and resized: Settings → Touch buttons → Edit layout
 
 The game opens on an entry screen: its button starts the audio and switches to fullscreen (browsers only allow both after a tap). A fullscreen toggle also sits in the lobby's top bar.
 
-The fighters are round little creatures with long ears, huge sparkly eyes, a cat smile and a tail. Their bodies are completely smooth, with a soft sheen that makes them read as plush; the scarf is painted on. Yours has floppy bunny ears; the bot is the grumpy cousin with pointed ears, a fang and a pointed tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
+The fighters are round little creatures with long ears, huge sparkly eyes, a cat smile and a tail. Their bodies are completely smooth, with a soft sheen and rim light that make them read as plush. Their markings (tummy, scarf, blush, inner ears) are painted per pixel by the skin shader, so the edges stay clean at any distance. Yours has floppy bunny ears; the bot is the grumpy cousin with pointed ears, a fang and a pointed tail. They blink, breathe, twitch their ears and swing their limbs when they walk.
 
 Each fighter is one continuous skin, not parts stuck together (and so are the first-person paws): the body, cheeks, ears, paws, feet and tail are soft shapes that melt into each other, and a single mesh is wrapped around the result when the game loads. Walking, floppy ears and the wave are morphs of that skin. Only the eyes, nose and mouth sit on top.
 
@@ -213,10 +213,10 @@ Every so often an event is announced and then lasts a few seconds. It affects bo
 
 ## Sound
 
-Everything is synthesized in the browser with WebAudio, with no audio files: weapon, reload, movement, portal and interface effects, plus two generated music tracks.
+Everything is synthesized in the browser with WebAudio, with no audio files: weapon, reload, movement, portal and interface effects, plus two generated music tracks scored like a modern shooter: filtered, detuned synth voices, a distortion bus for bass and guitars, heavy drums and a generated reverb.
 
-- **Lobby**: a laid-back 84 bpm tune in F major with a swing feel — electric piano chords, a slow echoing melody, sub bass and a soft kick, rim and shaker.
-- **Battle**: a 128 bpm track in E minor with four-on-the-floor drums, an offbeat saw bass, arpeggios and a lead hook, arranged as a 16 bar A/B form with snare-roll fills. It has three intensities: stripped back between rounds, full in a fight and more urgent at low health.
+- **Lobby**: 90 bpm in D minor — a dark string pad over a drone, a muted ticking pulse, low war drums and a sparse piano motif.
+- **Battle**: 136 bpm in E minor — a driving distorted riff, heavy kick and snare, a string ostinato and a brass theme, arranged as a 16 bar A/B form with tom fills. It has three intensities: drone and pulse between rounds, full in a fight, and an added string tremolo at low health.
 
 The track changes on the beat when a match starts or ends.
 

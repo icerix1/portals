@@ -4,8 +4,9 @@ import * as THREE from 'three';
 // continuous skin: the body, cheeks, ears, paws, feet and tail are described
 // as soft shapes that melt into one another (a signed
 // distance field with smooth unions), and one mesh is wrapped around the
-// result. Colour is painted per vertex, so the whole creature takes the
-// colours picked in the locker. Walking, floppy ears and a wave are morphs of
+// result. Colour is painted per pixel by the skin's shader, so the markings
+// have clean edges and the whole creature takes the colours picked in the
+// locker. Walking, floppy ears and a wave are morphs of
 // that same skin. Only the eyes, nose and mouth sit on top, like a face on a
 // plush toy. The first-person paws are built the same way.
 //
@@ -191,10 +192,11 @@ function rewrap(P, base) {
   return { pos, nor };
 }
 
-// How much of each colour class every vertex of the skin gets.
-// `extras(x, y, z, onBody)` may return [tummy, blush] masks painted on top.
-function paintWeights(P, pos, nor, grumpy, extras) {
-  const n = pos.length / 3, w = new Float32Array(n * 5), acc = [0, 0, 0, 0, 0];
+// What the shader needs to paint the skin: for every vertex, how much it
+// belongs to each colour class (blended softly, the shader sharpens it back
+// into a clean edge) and whether it is part of the body proper.
+function paintData(P, pos, nor, grumpy) {
+  const n = pos.length / 3, cls = new Float32Array(n * 4), body = new Float32Array(n), acc = [0, 0, 0, 0, 0];
   const dd = new Float32Array(P.length), tt = new Float32Array(P.length);
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], nz = nor[i * 3 + 2];
@@ -203,48 +205,113 @@ function paintWeights(P, pos, nor, grumpy, extras) {
     acc.fill(0);
     let onBody = 0;
     for (let k = 0; k < P.length; k++) {
-      const p = P[k], wt = Math.exp(-(dd[k] - dmin) / 0.012);
+      const p = P[k], wt = Math.exp(-(dd[k] - dmin) / 0.035);
       if (p.tag === 'arm') {
         const m = smooth(0.4, 0.72, tt[k]); // paler paws
         acc[FUR] += wt * (1 - m); acc[LIGHT] += wt * m;
       } else if (p.tag === 'ear') {
-        const m = smooth(-0.25, -0.7, nz) * smooth(0.12, 0.3, tt[k]) * smooth(1.0, 0.86, tt[k]); // inside of the ear
+        const m = smooth(0.1, -0.9, nz) * smooth(0.0, 0.34, tt[k]) * smooth(1.08, 0.72, tt[k]) * 1.6; // inside of the ear
         acc[FUR] += wt * (1 - m); acc[grumpy ? DARK : PINK] += wt * m;
       } else acc[p.cls] += wt;
       if (p.body) onBody += wt;
     }
     const sum = acc[0] + acc[1] + acc[2] + acc[3] + acc[4];
-    const [tummy, blush, band] = extras ? extras(x, y, z, onBody / sum) : [0, 0, 0];
-    for (let c = 0; c < 5; c++) {
-      let v = acc[c] / sum * (1 - tummy) + (c === LIGHT ? tummy : 0);
-      v = v * (1 - blush) + (c === PINK ? blush : 0);
-      v = v * (1 - band) + (c === ACCENT ? band : 0);
-      w[i * 5 + c] = v;
-    }
+    for (let c = 1; c < 5; c++) cls[i * 4 + c - 1] = acc[c] / sum;
+    body[i] = onBody / sum;
   }
-  return w;
+  return { cls, body };
 }
 
 const WHITE = new THREE.Color(0xffffff), BLUSH = new THREE.Color(0xff8fb0);
-// Writes vertex colours from the paint weights and two picks: fur and accent.
-function paint(geo, weights, fur, accent) {
-  const pal = [new THREE.Color(fur), null, new THREE.Color(accent), null, null];
-  pal[LIGHT] = pal[FUR].clone().lerp(WHITE, 0.72);
-  pal[PINK] = pal[LIGHT].clone().lerp(BLUSH, 0.8);
-  pal[DARK] = pal[FUR].clone().multiplyScalar(0.3);
-  const col = geo.attributes.color;
-  for (let i = 0; i < col.count; i++) {
-    let r = 0, g = 0, b = 0;
-    for (let c = 0; c < 5; c++) { const k = weights[i * 5 + c]; r += pal[c].r * k; g += pal[c].g * k; b += pal[c].b * k; }
-    col.setXYZ(i, r, g, b);
-  }
-  col.needsUpdate = true;
+
+// The plush material. Colours are decided per pixel from the paint data, so
+// edges between colours are sharp at any distance. `markings` adds the tummy,
+// blush and scarf of a fighter. On top of the standard lighting it gets a soft
+// rim light and a little shade underneath, which is what gives it volume.
+function plushMaterial(markings) {
+  const m = new THREE.MeshPhysicalMaterial({
+    roughness: 0.85, metalness: 0, sheen: 0.28, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffffff),
+    emissive: 0x000000, emissiveIntensity: 0.06,
+  });
+  const U = {
+    uFur: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, uAccent: { value: new THREE.Color() },
+    uPink: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }, uRim: { value: new THREE.Color() },
+  };
+  m.userData.paint = U;
+  m.defines = markings ? { MARKINGS: '' } : {};
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec3 rest; attribute vec4 cls; attribute float onBody;
+        varying vec3 vRest; varying vec4 vCls; varying float vBody;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vRest = rest; vCls = cls; vBody = onBody;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 uFur, uLight, uAccent, uPink, uDark, uRim;
+        varying vec3 vRest; varying vec4 vCls; varying float vBody;
+        // a clean, anti-aliased edge where v crosses e
+        float edge(float v, float e) { float w = max(fwidth(v), 1e-5); return smoothstep(e - w, e + w, v); }`)
+      .replace('#include <color_fragment>', `
+        {
+          // Which colour class this pixel belongs to: the strongest one wins,
+          // with a one pixel blend at the border.
+          float fur = max(0.0, 1.0 - vCls.x - vCls.y - vCls.z - vCls.w);
+          vec3 col = uFur; float best = fur;
+          { float k = edge(vCls.x - best, 0.0); col = mix(col, uLight, k); best = max(best, vCls.x); }
+          { float k = edge(vCls.y - best, 0.0); col = mix(col, uAccent, k); best = max(best, vCls.y); }
+          { float k = edge(vCls.z - best, 0.0); col = mix(col, uPink, k); best = max(best, vCls.z); }
+          { float k = edge(vCls.w - best, 0.0); col = mix(col, uDark, k); }
+          #ifdef MARKINGS
+            float body = edge(vBody, 0.5);
+            vec3 p = vRest;
+            // pale tummy
+            float tum = length(vec3(p.x, (p.y + 0.42) * 1.3, (p.z + 0.42) * 0.55));
+            col = mix(col, uLight, (1.0 - edge(tum, 0.27)) * body * step(p.z, 0.0));
+            // blush on the cheeks stays soft
+            float bl = min(length(vec3(p.x - 0.37, (p.y + 0.16) * 1.5, (p.z + 0.42) * 0.6)),
+                           length(vec3(p.x + 0.37, (p.y + 0.16) * 1.5, (p.z + 0.42) * 0.6)));
+            col = mix(col, uPink, (1.0 - smoothstep(0.045, 0.115, bl)) * 0.85 * body);
+            // scarf: a band round the lower body, with a darker trim line
+            float by = abs(p.y + 0.33 + 0.03 * p.z / max(length(p.xz), 1e-4));
+            float band = (1.0 - edge(by, 0.062)) * body;
+            col = mix(col, uAccent, band);
+            col = mix(col, uAccent * 0.55, band * edge(by, 0.05));
+            // shade under the body and where the feet meet it
+            col *= mix(0.7, 1.0, smoothstep(-0.78, -0.3, p.y));
+          #endif
+          diffuseColor.rgb = col;
+        }`)
+      .replace('#include <opaque_fragment>', `
+        {
+          float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+          outgoingLight += uRim * rim * (0.35 + 0.65 * saturate(normal.y * 0.5 + 0.5));
+        }
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'plush' + (markings ? 1 : 0);
+  return m;
 }
-function skinGeometry(W, H, base) {
+// Sets the colours of a plush material from two picks: fur and accent.
+function paint(material, fur, accent) {
+  const U = material.userData.paint;
+  U.uFur.value.set(fur);
+  U.uAccent.value.set(accent);
+  U.uLight.value.copy(U.uFur.value).lerp(WHITE, 0.72);
+  U.uPink.value.copy(U.uLight.value).lerp(BLUSH, 0.8);
+  U.uDark.value.copy(U.uFur.value).multiplyScalar(0.3);
+  U.uRim.value.copy(U.uFur.value).lerp(WHITE, 0.5).multiplyScalar(0.16);
+  material.sheenColor.copy(U.uFur.value).lerp(WHITE, 0.5);
+}
+function skinGeometry(W, H, base, P, grumpy) {
   const geo = new THREE.SphereGeometry(1, W, H);
   geo.setAttribute('position', new THREE.BufferAttribute(base.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(base.nor, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(base.pos.length), 3));
+  geo.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(base.pos), 3));
+  const data = paintData(P, base.pos, base.nor, grumpy);
+  geo.setAttribute('cls', new THREE.BufferAttribute(data.cls, 4));
+  geo.setAttribute('onBody', new THREE.BufferAttribute(data.body, 1));
   geo.deleteAttribute('uv');
   return geo;
 }
@@ -253,7 +320,7 @@ function skinGeometry(W, H, base) {
 // Fighters
 // ---------------------------------------------------------------------------
 const C0 = [0, -0.08, 0];
-const SEG_W = 140, SEG_H = 92;
+const SEG_W = 168, SEG_H = 110;
 const REST = { l: 0, r: 0, ears: 0, wave: 0 };
 const POSES = [
   { l: 1, r: -1, ears: 0, wave: 0 }, // left foot forward
@@ -272,7 +339,7 @@ function skin(grumpy) {
   for (let i = 0; i < dirs.length; i += 3) { const x = dirs[i], y = dirs[i + 1]; dirs[i] = y; dirs[i + 1] = -x; }
   const rest = fighterShapes(grumpy, REST);
   const base = wrap(rest, C0, SEG_W, SEG_H, dirs);
-  const geo = skinGeometry(SEG_W, SEG_H, base);
+  const geo = skinGeometry(SEG_W, SEG_H, base, rest, grumpy);
   geo.morphAttributes.position = [];
   geo.morphAttributes.normal = [];
   for (const pose of POSES) {
@@ -281,13 +348,6 @@ function skin(grumpy) {
     geo.morphAttributes.normal.push(new THREE.BufferAttribute(m.nor, 3));
   }
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.4);
-  // a pale tummy and two patches of blush, painted on the body itself
-  const weights = paintWeights(rest, base.pos, base.nor, grumpy, (x, y, z, onBody) => [
-    smooth(0.3, 0.22, Math.hypot(x, (y + 0.42) * 1.3, (z + 0.42) * 0.55)) * onBody * (z < 0 ? 1 : 0),
-    Math.max(smooth(0.105, 0.06, Math.hypot(x - 0.37, (y + 0.16) * 1.5, (z + 0.42) * 0.6)), smooth(0.105, 0.06, Math.hypot(x + 0.37, (y + 0.16) * 1.5, (z + 0.42) * 0.6))) * onBody,
-    // the scarf: a band of the accent colour round the lower body
-    smooth(0.075, 0.05, Math.abs(y + 0.33 - 0.03 * Math.cos(Math.atan2(x, -z)))) * onBody,
-  ]);
   // Where to pin the face: a point on the skin and the way it faces.
   const pin = (x, y, z) => {
     const l = Math.hypot(x - C0[0], y - C0[1], z - C0[2]);
@@ -298,16 +358,14 @@ function skin(grumpy) {
     gradient(rest, p[0], p[1], p[2], nrm, 0);
     return { p: new THREE.Vector3().fromArray(p), n: new THREE.Vector3().fromArray(nrm) };
   };
-  skins[key] = { geo, weights, pin };
+  skins[key] = { geo, pin };
   return skins[key];
 }
 
 // Colours the whole fighter from two picks: its fur and its accent.
 export function paintFighter(f, fur, accent) {
-  const u = f.userData;
-  paint(u.geo, u.weights, fur, accent);
-  u.body.emissive.set(accent);
-  u.body.sheenColor.set(fur).lerp(WHITE, 0.45);
+  paint(f.userData.body, fur, accent);
+  f.userData.body.emissive.set(accent);
 }
 
 // mood: 'happy' is the bunny-eared one; 'grumpy' its pointy-eared cousin.
@@ -315,14 +373,9 @@ export function makeFighter(fur, accent, mood = 'happy') {
   const grumpy = mood === 'grumpy';
   const g = new THREE.Group();
   const base = skin(grumpy);
-  // Every fighter gets its own copy of the colours, and shares everything else.
-  const geo = base.geo.clone();
-  // Smooth but fluffy: a rough surface with a soft sheen at grazing angles, the
-  // way plush or velvet catches the light.
-  const body = new THREE.MeshPhysicalMaterial({
-    vertexColors: true, roughness: 0.9, metalness: 0, sheen: 0.7, sheenRoughness: 0.5, sheenColor: new THREE.Color(fur).lerp(WHITE, 0.45),
-    emissive: accent, emissiveIntensity: 0.06,
-  });
+  // Fighters share the skin; each has its own material, and so its own colours.
+  const geo = base.geo;
+  const body = plushMaterial(true);
   const mesh = new THREE.Mesh(geo, body);
   // Everything that squashes and stretches together lives in `torso`.
   const torso = new THREE.Group();
@@ -375,7 +428,7 @@ export function makeFighter(fur, accent, mood = 'happy') {
   mount.position.set(0.56, -0.2, -0.44);
   mount.scale.setScalar(0.85);
   g.add(mount);
-  g.userData = { body, mesh, geo, weights: base.weights, mount, eyes, torso, grumpy };
+  g.userData = { body, mesh, mount, eyes, torso, grumpy };
   paintFighter(g, fur, accent);
   return g;
 }
@@ -412,18 +465,16 @@ export function holdWeapon(fighter, model) {
 // Returns { group, left, right, paint(fur, accent) }.
 export function makePaws(fur, accent) {
   const group = new THREE.Group();
-  const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, sheen: 0.7, sheenRoughness: 0.5, sheenColor: 0xdfe6f5 });
+  const material = plushMaterial(false);
   const W = 72, H = 48, c0 = [0, -0.004, 0.07];
   // poles along the arm: one at the knuckles, one at the elbow end
   const dirs = new THREE.SphereGeometry(1, W, H).attributes.position.array;
   for (let i = 0; i < dirs.length; i += 3) { const y = dirs[i + 1], z = dirs[i + 2]; dirs[i + 1] = -z; dirs[i + 2] = y; }
-  const parts = [];
   const make = (side) => {
     const P = pawShapes(side);
     const base = wrap(P, c0, W, H, dirs);
-    const geo = skinGeometry(W, H, base);
+    const geo = skinGeometry(W, H, base, P, false);
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.1), 0.4);
-    parts.push({ geo, weights: paintWeights(P, base.pos, base.nor, false, null) });
     const hand = new THREE.Group();
     hand.add(new THREE.Mesh(geo, material));
     hand.userData.side = side;
@@ -431,7 +482,7 @@ export function makePaws(fur, accent) {
     return hand;
   };
   const left = make(-1), right = make(1);
-  const repaint = (f, a) => { for (const p of parts) paint(p.geo, p.weights, f, a); };
+  const repaint = (f, a) => paint(material, f, a);
   repaint(fur, accent);
   return { group, left, right, paint: repaint };
 }
