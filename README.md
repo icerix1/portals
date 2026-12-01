@@ -250,3 +250,7 @@ Both tracks are public domain (CC0) from OpenGameArt.org, re-encoded and level-m
 - `fonts/` — Barlow and Barlow Condensed (SIL Open Font License)
 - `manifest.webmanifest`, `sw.js`, `icons/` — install and offline support
 - `vendor/` — Three.js r170 (MIT license)
+
+## Analytics
+
+The page loads Vercel Web Analytics (`/_vercel/insights/script.js`): anonymous page-view counts with no cookies. It only works when the site is hosted on Vercel with Analytics enabled for the project; anywhere else the script is simply missing and the game runs the same.

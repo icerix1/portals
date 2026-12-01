@@ -1,7 +1,7 @@
 // Service worker: lets the game be installed and opened without a connection.
 // The network is tried first so a new version always wins when online; the
 // cache is only the fallback.
-const CACHE = 'puffgate-v8';
+const CACHE = 'puffgate-v9';
 const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'src/main.js', 'src/world.js', 'src/portals.js', 'src/bot.js', 'src/fighter.js', 'src/weapons.js', 'src/physics.js', 'src/audio.js',
@@ -27,11 +27,14 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  // Vercel's own endpoints (analytics) go straight to the network.
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/_vercel/')) return;
   e.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.status === 200) { // not partial (ranged) answers, which cannot be cached const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        // Only whole answers are kept: partial (ranged) ones cannot be cached.
+        if (res.status === 200) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
       })
       .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./'))),
