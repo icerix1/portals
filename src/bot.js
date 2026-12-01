@@ -248,7 +248,6 @@ export class Bot {
       else if (id === 'shotgun') s = dist < 8 ? 5 : 0.4;
       else if (id === 'launcher') s = dist > 6 && dist < 20 ? 3.4 : 0.3;
       else if (id === 'rail') s = dist > 11 ? 5 : 1.8;
-      else if (id === 'minigun') s = dist < 30 ? 3.5 : 1.5;
       else if (id === 'bouncer') s = 2.9;
       else if (id === 'flamer') s = dist < 8.5 ? 4.6 : 0;
       const like = this.style.likes.indexOf(id);

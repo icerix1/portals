@@ -11,7 +11,6 @@ export const WEAPONS = [
   { id: 'rail', name: 'Railgun', mag: 3, give: 3, rate: 1.3, dmg: 55, pellets: 1, spread: 0, auto: false, color: 0xff7de9, snd: 'rail', rail: true, reload: { type: 'mag', t: 2.0, tEmpty: 2.0 } },
   // `bounces`: the shot ricochets off walls. `range`: how far it reaches. `flame`: drawn as fire instead of a tracer.
   { id: 'bouncer', name: 'Bouncer', mag: 18, give: 36, rate: 0.16, dmg: 10, pellets: 1, spread: 0.01, auto: true, color: 0x6bffd8, snd: 'bouncer', bounces: 3, chamber: true, reload: { type: 'mag', t: 1.8, tEmpty: 2.2 } },
-  { id: 'minigun', name: 'Storm gun', mag: 90, give: 90, rate: 0.05, dmg: 4, pellets: 1, spread: 0.032, auto: true, color: 0xff9a3d, snd: 'minigun', reload: { type: 'mag', t: 2.8, tEmpty: 2.8 } },
   { id: 'flamer', name: 'Flamethrower', mag: 60, give: 60, rate: 0.06, dmg: 3, pellets: 2, spread: 0.1, auto: true, color: 0xff6a2a, snd: 'flame', range: 10, flame: true, reload: { type: 'mag', t: 2.4, tEmpty: 2.4 } },
 ];
 export const weaponIndex = (id) => WEAPONS.findIndex((w) => w.id === id);
@@ -177,21 +176,6 @@ export function buildWeapon(id) {
     guard(-0.02);
     mag = mov(B(0.034, 0.11, 0.07), STEEL, 0, -0.09, -0.1);
     slide = mov(B(0.07, 0.016, 0.03), STEEL, 0, 0.045, 0.02);
-  } else if (id === 'minigun') {
-    box(0.09, 0.1, 0.3, 0, 0, 0.0, body);
-    box(0.094, 0.012, 0.18, 0, 0.02, 0.0, lit);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; tube(0.011, 0.46, Math.cos(a) * 0.03, Math.sin(a) * 0.03, -0.36, STEEL, 6); }
-    tube(0.008, 0.46, 0, 0, -0.36, METAL, 6);
-    tube(0.047, 0.03, 0, 0, -0.2, METAL, 12);
-    tube(0.045, 0.012, 0, 0, -0.23, lit, 12);
-    tube(0.047, 0.025, 0, 0, -0.4, METAL, 12);
-    tube(0.047, 0.03, 0, 0, -0.57, METAL, 12);
-    box(0.014, 0.05, 0.014, 0, 0.07, -0.04, METAL); box(0.014, 0.05, 0.014, 0, 0.07, 0.1, METAL); // carry handle
-    box(0.022, 0.018, 0.17, 0, 0.1, 0.03, GRIP);
-    box(0.034, 0.09, 0.04, 0, -0.02, 0.19, GRIP, 0.5); // rear grip
-    mag = mov(new THREE.CylinderGeometry(0.07, 0.07, 0.11, 12).rotateX(Math.PI / 2), STEEL, 0, -0.1, 0.0); // drum
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.114, 10).rotateX(Math.PI / 2), lit); mag.add(cap);
-    slide = mov(B(0.1, 0.02, 0.05), STEEL, 0, 0.06, -0.1);
   } else if (id === 'flamer') {
     box(0.06, 0.08, 0.3, 0, 0, -0.04, body);
     tube(0.017, 0.34, 0, 0.012, -0.36, STEEL, 8);

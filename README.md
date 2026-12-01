@@ -121,7 +121,7 @@ The yellow pieces of each arena shift every 20–30 seconds, after a warning: wa
 
 ## Weapons
 
-You start every round with the sidearm only. Each arena has seven weapon pads, one per weapon, at fixed places; pads refill about 14 seconds after they are taken, and walking over one again tops up ammo.
+You start every round with the sidearm only. Each arena has six weapon pads, one per weapon, at fixed places; pads refill about 14 seconds after they are taken, and walking over one again tops up ammo.
 
 | Weapon | Notes |
 | --- | --- |
@@ -131,7 +131,6 @@ You start every round with the sidearm only. Each arena has seven weapon pads, o
 | Grenade launcher | Grenades bounce and go through portals; the blast also throws you |
 | Railgun | One heavy, precise shot |
 | Bouncer | Shots ricochet off walls up to three times |
-| Storm gun | Very fast, loose, with a 90-round drum |
 | Flamethrower | Short range and wide: hard to miss with |
 
 Holding fire keeps any of them shooting.
