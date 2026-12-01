@@ -6,7 +6,7 @@ let master = null, sfxBus = null, musicBus = null, delay = null;
 const vol = { sfx: 0.8, music: 0.5 };
 
 export function initAudio() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); music.kick(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
@@ -478,6 +478,13 @@ export const music = {
     this.apply();
   },
   want() { return this.mode === 'menu' ? 'menu' : 'battle'; },
+  // Browsers only let audio start from a real tap or click. The first touch can
+  // arrive before that counts, so every later tap makes sure the track is going.
+  kick() {
+    if (!this.started || this.synth) return;
+    const el = this.els[this.want()];
+    if (el && el.paused) el.play().catch(() => {});
+  },
   // The generated score takes over if a file is missing or cannot be decoded.
   useSynth() {
     if (this.synth) return;
