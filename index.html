@@ -159,15 +159,16 @@
       <section class="pane on" data-pane="play">
         <h2><i>A</i>Game mode</h2>
         <div class="modes">
-          <button class="mode on">
+          <button class="mode on" id="mode-bots" data-mode="bots">
             <span class="glyph"><i></i><i></i></span>
             <span class="txt">
-              <b>Portal Duel</b>
-              <em>1 v 1 against a bot that shoots back and opens its own portals.</em>
+              <b>Bots</b>
+              <em>Against bots: a 1 v 1 portal duel, or a free-for-all with up to 8 fighters.</em>
             </span>
             <span class="flag">Selected</span>
           </button>
-          <div class="mode online">
+          <div class="mode online" id="mode-online" data-mode="online">
+            <span class="flag">Selected</span>
             <span class="glyph"><i></i><i></i></span>
             <span class="txt">
               <b>Online Duel</b>
@@ -202,7 +203,16 @@
             </div>
           </div>
           <div class="rule">
-            <span>Rounds to win</span>
+            <span>Fighters</span>
+            <div class="seg">
+              <button class="opt" data-k="fighters" data-v="2">2</button>
+              <button class="opt" data-k="fighters" data-v="4">4</button>
+              <button class="opt" data-k="fighters" data-v="6">6</button>
+              <button class="opt" data-k="fighters" data-v="8">8</button>
+            </div>
+          </div>
+          <div class="rule">
+            <span id="target-label">Rounds to win</span>
             <div class="seg">
               <button class="opt" data-k="target" data-v="3">3</button>
               <button class="opt" data-k="target" data-v="5">5</button>

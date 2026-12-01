@@ -318,7 +318,7 @@ function skinGeometry(W, H, base, P, grumpy) {
 // Fighters
 // ---------------------------------------------------------------------------
 const C0 = [0, -0.08, 0];
-const SEG_W = 168, SEG_H = 110;
+const SEG_HI_W = 168, SEG_HI_H = 110;
 const REST = { l: 0, r: 0, ears: 0, wave: 0 };
 const POSES = [
   { l: 1, r: -1, ears: 0, wave: 0 }, // left foot forward
@@ -328,8 +328,10 @@ const POSES = [
 ];
 const skins = {};
 // Builds (once per kind) the skin geometry with its morphs and paint weights.
-function skin(grumpy) {
-  const key = grumpy ? 'g' : 'h';
+function skin(grumpy, low) {
+  // `low` is a lighter mesh for crowded matches: about a fifth of the triangles.
+  const SEG_W = low ? 72 : SEG_HI_W, SEG_H = low ? 48 : SEG_HI_H;
+  const key = (grumpy ? 'g' : 'h') + (low ? 'l' : '');
   if (skins[key]) return skins[key];
   // The starting sphere is turned on its side so its two poles end up at the
   // tips of the paws rather than on top of the head.
@@ -367,10 +369,10 @@ export function paintFighter(f, fur, accent) {
 }
 
 // mood: 'happy' is the bunny-eared one; 'grumpy' its pointy-eared cousin.
-export function makeFighter(fur, accent, mood = 'happy') {
+export function makeFighter(fur, accent, mood = 'happy', detail = 'high') {
   const grumpy = mood === 'grumpy';
   const g = new THREE.Group();
-  const base = skin(grumpy);
+  const base = skin(grumpy, detail === 'low');
   // Fighters share the skin; each has its own material, and so its own colours.
   const geo = base.geo;
   const body = plushMaterial(true);

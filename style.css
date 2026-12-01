@@ -619,3 +619,7 @@ body.touch #grab { display: none; }
 .mode.online .opt { height: 32px; padding: 0 12px; }
 #on-status { min-height: 1.2em; color: var(--acc); }
 #on-status.bad { color: var(--bot); }
+
+/* The Selected flag only shows on the chosen mode card. */
+.mode:not(.on) .flag { display: none; }
+.mode.online { position: relative; cursor: pointer; }
