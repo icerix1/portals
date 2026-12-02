@@ -436,7 +436,8 @@ export function makeFighter(fur, accent, mood = 'happy', detail = 'high') {
 // Idle breathing and blinking, floppy ears, and a walk cycle.
 // `stride` advances with distance walked; `moving` is 0..1; `wave` 0..1 lifts a paw.
 // `still` turns off breathing and ear twitches, leaving only the blink.
-export function animateFighter(f, time, stride = 0, moving = 0, wave = 0, still = false) {
+// `hurt` (0..1) narrows the eyes, for a fighter that is nearly out of stuffing.
+export function animateFighter(f, time, stride = 0, moving = 0, wave = 0, still = false, hurt = 0) {
   const u = f.userData, inf = u.mesh.morphTargetInfluences;
   const s = Math.sin(stride) * moving;
   inf[0] = Math.max(0, s);
@@ -449,7 +450,7 @@ export function animateFighter(f, time, stride = 0, moving = 0, wave = 0, still 
   u.torso.position.y = Math.abs(Math.sin(stride)) * 0.06 * moving;
   u.torso.rotation.z = Math.sin(stride) * 0.05 * moving;
   const blink = (time % 3.3) < 0.13 ? 0.1 : 1;
-  for (const e of u.eyes) e.scale.y = blink;
+  for (const e of u.eyes) e.scale.y = blink * (1 - 0.45 * hurt);
 }
 
 // Puts a weapon model in the fighter's paw (replacing the previous one).

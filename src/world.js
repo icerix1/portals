@@ -161,20 +161,24 @@ function toyTexture(kind) {
   const [c, g] = canvas(S);
   let span = 2;
   if (kind === 'block') {
-    // Four alphabet blocks to a tile, so stacks never repeat the same face twice in a row.
-    span = 4;
-    const cells = [['#e2574c', 'A'], ['#3f7fe0', '3'], ['#f2b632', '★'], ['#4fb884', 'B']];
-    cells.forEach(([col, ch], k) => {
-      const x = (k % 2) * 256, y = (k >> 1) * 256;
-      g.fillStyle = '#e6c38c'; g.fillRect(x, y, 256, 256);
-      g.save(); g.beginPath(); g.rect(x, y, 256, 256); g.clip(); g.translate(x, y); grain(g, 256, '#7a5326', 26); g.restore();
-      g.fillStyle = col; rr(g, x + 30, y + 30, 196, 196, 26); g.fill();
-      g.strokeStyle = '#fff3d6'; g.lineWidth = 7; rr(g, x + 44, y + 44, 168, 168, 16); g.stroke();
-      g.fillStyle = '#fff3d6'; g.font = '700 132px Fredoka, "Arial Rounded MT Bold", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(ch, x + 128, y + 136);
+    // Sixteen alphabet blocks to a tile, so a wall of them reads as a pile of
+    // different blocks. One was put back upside down.
+    span = 8;
+    const cols = ['#e2574c', '#3f7fe0', '#f2b632', '#4fb884', '#e98a3a', '#8a6fd6'];
+    const faces = ['A', '3', '★', 'B', 'M', '7', '♥', 'R', 'Z', '1', '●', 'P', 'K', '5', '▲', 'G'];
+    faces.forEach((ch, k) => {
+      const x = (k % 4) * 128, y = (k >> 2) * 128, col = cols[(k * 5 + (k >> 2)) % cols.length];
+      g.save(); g.translate(x, y);
+      g.fillStyle = k % 3 ? '#e6c38c' : '#dcb67c'; g.fillRect(0, 0, 128, 128);
+      g.save(); g.beginPath(); g.rect(0, 0, 128, 128); g.clip(); grain(g, 128, '#7a5326', 12); g.restore();
+      g.fillStyle = col; rr(g, 15, 15, 98, 98, 13); g.fill();
+      g.strokeStyle = '#fff3d6'; g.lineWidth = 3.5; rr(g, 22, 22, 84, 84, 8); g.stroke();
+      g.fillStyle = '#fff3d6'; g.font = '700 64px Fredoka, "Arial Rounded MT Bold", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.save(); g.translate(64, 67); if (k === 7) g.rotate(Math.PI); g.fillText(ch, 0, 0); g.restore();
       // rounded corners of the wooden cube, and the gap to the next one
-      g.strokeStyle = 'rgba(92,60,24,0.55)'; g.lineWidth = 6; rr(g, x + 3, y + 3, 250, 250, 14); g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 2; rr(g, x + 9, y + 9, 238, 238, 10); g.stroke();
+      g.strokeStyle = 'rgba(92,60,24,0.55)'; g.lineWidth = 3; rr(g, 1.5, 1.5, 125, 125, 7); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 1; rr(g, 4.5, 4.5, 119, 119, 5); g.stroke();
+      g.restore();
     });
   } else if (kind === 'cover') {
     // A cardboard box, taped shut.
@@ -188,6 +192,11 @@ function toyTexture(kind) {
     }
     g.fillStyle = '#6b4a2a'; g.fillRect(60, 208, 118, 10);
     g.font = '700 40px Fredoka, Arial, sans-serif'; g.textAlign = 'center'; g.fillText('TOYS', 398, 440);
+    // a price sticker, stuck on crooked
+    g.save(); g.translate(120, 400); g.rotate(-0.22);
+    g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(0, 0, 54, 0, 6.283); g.fill();
+    g.fillStyle = '#b3261e'; g.font = '700 46px Fredoka, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$3', 0, 4);
+    g.restore();
     g.strokeStyle = 'rgba(70,44,20,0.6)'; g.lineWidth = 8; g.strokeRect(4, 4, S - 8, S - 8);
   } else if (kind === 'deck') {
     // Painted planks, like a toy shelf.

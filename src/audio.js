@@ -127,14 +127,14 @@ const ring = (f, d, g, at = 0, to = null) => tone(f, d, 'sine', g, to, at);     
 
 export const sfx = {
   // weapons
-  pistol() { crack(0.5, 0.03, 3200); body(0.45, 0.09, 1400); thump(0.5, 170, 0.09); rumble(0.18, 0.22, 900); },
-  rifle() { crack(0.4, 0.025, 4000); body(0.38, 0.07, 1800); thump(0.4, 150, 0.07); rumble(0.12, 0.16, 1100); },
-  shotgun() { crack(0.6, 0.05, 2500); body(0.8, 0.18, 900); thump(0.8, 110, 0.2); rumble(0.4, 0.45, 600); },
-  flame() { rumble(0.3, 0.12, 900 + Math.random() * 500); body(0.12, 0.1, 2600); },
-  launch() { thump(0.6, 150, 0.2, 0, 60); body(0.4, 0.1, 500); rumble(0.2, 0.15, 1500); },
-  rail() { body(0.3, 0.3, 5000, 0, 4); thump(0.6, 90, 0.5, 0, 35); crack(0.6, 0.06, 4500); rumble(0.35, 0.6, 1800); ring(2400, 0.4, 0.08, 0, 300); },
+  pistol() { ring(760, 0.07, 0.38, 0, 240); crack(0.2, 0.012, 2500); }, // a pop
+  rifle() { ring(1150, 0.04, 0.22, 0, 700); body(0.25, 0.03, 2600, 0, 5); }, // marbles clacking
+  shotgun() { rumble(0.5, 0.16, 1200); body(0.5, 0.12, 3000, 0, 1.2); thump(0.5, 160, 0.12); for (let i = 0; i < 4; i++) ring(2000 + Math.random() * 2500, 0.08, 0.05, 0.03 * i); }, // a party popper
+  flame() { ring(500 + Math.random() * 900, 0.06, 0.12, 0, 1400 + Math.random() * 600); }, // bubbles
+  launch() { ring(220, 0.16, 0.4, 0, 520); thump(0.3, 150, 0.08); }, // boing
+  rail() { ring(2600, 0.25, 0.25, 0, 500); crack(0.4, 0.03, 5000); body(0.3, 0.1, 4000, 0, 3); }, // zip
   bounce() { body(0.2, 0.04, 1800, 0, 5); thump(0.15, 300, 0.05); },
-  boom() { thump(1, 95, 0.6, 0, 28); rumble(1, 0.8, 650); body(0.5, 0.3, 1500); crack(0.5, 0.05, 2500); },
+  boom() { thump(0.9, 120, 0.4, 0, 40); rumble(0.7, 0.4, 900); ring(300, 0.35, 0.3, 0.02, 700); ring(900, 0.2, 0.15, 0.05, 300); },
   empty() { crack(0.2, 0.012, 4000); body(0.2, 0.02, 2200, 0, 6); },
   // reload stages
   magOut() { crack(0.25, 0.02, 3000); body(0.3, 0.04, 1300, 0, 4); body(0.15, 0.05, 700, 0.05); },
@@ -144,7 +144,7 @@ export const sfx = {
   pump() { body(0.4, 0.07, 900, 0, 2); crack(0.25, 0.03, 2800); body(0.4, 0.07, 1200, 0.13, 2); crack(0.25, 0.03, 3000, 0.13); },
   swap() { rumble(0.15, 0.08, 1800); crack(0.12, 0.02, 3500, 0.05); },
   swing() { body(0.25, 0.12, 1200, 0, 1.2); },
-  punch() { thump(0.7, 140, 0.12, 0, 55); body(0.5, 0.06, 700); crack(0.2, 0.02, 2500); },
+  punch() { ring(700, 0.07, 0.3, 0, 1500); ring(1500, 0.09, 0.25, 0.06, 600); thump(0.4, 150, 0.08); }, // a squeaky toy
   // movement
   jet() { rumble(0.13, 0.1, 900); },
   step() { rumble(0.16, 0.045, 520 + Math.random() * 180); },
@@ -164,11 +164,11 @@ export const sfx = {
   portalFail() { thump(0.3, 140, 0.14, 0, 80); body(0.15, 0.06, 500); },
   teleport() { ring(900, 0.18, 0.3, 0, 200); rumble(0.2, 0.12, 800); },
   // combat feedback
-  hit() { body(0.3, 0.02, 3200, 0, 3); ring(1700, 0.03, 0.12); },
-  botShot() { crack(0.3, 0.03, 3000); body(0.3, 0.08, 1300); thump(0.3, 160, 0.08); },
-  kill() { thump(0.6, 180, 0.3, 0, 45); rumble(0.4, 0.25, 900); ring(880, 0.25, 0.12, 0.02); },
-  hurt() { thump(0.6, 110, 0.2, 0, 60); body(0.3, 0.06, 500); },
-  death() { ring(220, 1.0, 0.5, 0, 35); rumble(0.4, 0.9, 400); },
+  hit() { ring(1400, 0.035, 0.14, 0, 1900); },
+  botShot() { ring(700, 0.07, 0.26, 0, 230); crack(0.14, 0.012, 2400); },
+  kill() { thump(0.5, 200, 0.15, 0, 60); ring(1200, 0.25, 0.2, 0, 200); rumble(0.3, 0.2, 2000); }, // pop, and the air going out
+  hurt() { ring(500, 0.12, 0.3, 0, 260); thump(0.4, 110, 0.12); },
+  death() { ring(700, 0.9, 0.4, 0, 90); rumble(0.3, 0.6, 600); }, // deflating
   heartbeat() { thump(0.6, 58, 0.12, 0, 40); thump(0.45, 52, 0.14, 0.17, 36); },
   // pickups
   power() { [392, 523, 659, 784, 1046].forEach((f, i) => ring(f, 0.3, 0.2, i * 0.06)); body(0.15, 0.4, 5000, 0, 3); },

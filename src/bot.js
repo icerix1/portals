@@ -231,7 +231,7 @@ export class Bot {
         const i = weaponIndex(p.kind);
         // It carries the sidearm and one other weapon, so a new one is only worth
         // the trip when it has nothing else that still shoots.
-        return i > 0 && (this.inv.owned[i] ? this.inv.ammo[i] + this.inv.reserve[i] < WEAPONS[i].mag : good === 0);
+        return i > 0 && !this.noGuns && (this.inv.owned[i] ? this.inv.ammo[i] + this.inv.reserve[i] < WEAPONS[i].mag : good === 0);
       };
       if (good === 0) {
         // Unarmed: the favourite weapon if it is not much farther than the closest one.
@@ -586,7 +586,7 @@ export class Bot {
       if (this.reloadT <= 0 && inv.ammo[i] <= 0 && inv.reserve[i] > 0) {
         this.reloadT = this._reloadTime(i);
         this.burstLeft = 0;
-      } else if (this.reloadT <= 0 && this.aim && this.seen > this.diff.react && Math.abs(dy) < 0.5 && inv.ammo[i] > 0) {
+      } else if (!this.noGuns && this.reloadT <= 0 && this.aim && this.seen > this.diff.react && Math.abs(dy) < 0.5 && inv.ammo[i] > 0) {
         if (this.burstLeft <= 0 && this.pause <= 0) this.burstLeft = w.auto ? this.diff.burst : 1;
         if (this.burstLeft > 0 && this.shotCd <= 0) {
           this.shotCd = w.auto ? Math.max(w.rate, 0.12) : w.rate * 1.25;
@@ -620,11 +620,11 @@ export class Bot {
         }
       }
       // A punch when the player is right on top of it.
-      if (this.meleeCd <= 0 && this.pos.distanceTo(player.pos) < 2.0 && this.los) {
-        this.meleeCd = 1.1;
+      if (this.meleeCd <= 0 && this.pos.distanceTo(player.pos) < (this.noGuns ? 2.5 : 2.0) && this.los) {
+        this.meleeCd = this.noGuns ? 0.6 : 1.1;
         this.ctx.burst(_a.copy(this.pos).lerp(player.pos, 0.6), 0xffffff, 14, 4);
         sfxAt('punch', this.pos);
-        this.ctx.damage(this, player, 30 * this.diff.dmg * (this.fx.quad > 0 ? 2 : 1), 'Fists');
+        this.ctx.damage(this, player, (this.noGuns ? 48 : 30) * this.diff.dmg * (this.fx.quad > 0 ? 2 : 1), 'Paws');
       }
     }
 
@@ -647,7 +647,7 @@ export class Bot {
     this.walk += hs * dt * 2.2;
     m.position.copy(this.pos);
     m.rotation.y = this.yaw;
-    animateFighter(m, performance.now() / 1000, this.walk * 1.6, this.onGround ? Math.min(1, hs / 4) : 0);
+    animateFighter(m, performance.now() / 1000, this.walk * 1.6, this.onGround ? Math.min(1, hs / 4) : 0, 0, false, this.hp < 35 ? 1 : 0);
     if (this.flash > 0) {
       this.flash -= dt;
       m.userData.body.emissiveIntensity = this.flash > 0 ? 1.4 : 0.06;
@@ -676,7 +676,7 @@ export class Bot {
     m.visible = this.alive && !st.cloak;
     m.position.copy(this.pos);
     m.rotation.y = this.yaw;
-    animateFighter(m, performance.now() / 1000, this.walk * 1.6, this.onGround ? Math.min(1, hs / 4) : 0);
+    animateFighter(m, performance.now() / 1000, this.walk * 1.6, this.onGround ? Math.min(1, hs / 4) : 0, 0, false, this.hp < 35 ? 1 : 0);
     if (this.flash > 0) {
       this.flash -= dt;
       m.userData.body.emissiveIntensity = this.flash > 0 ? 1.4 : 0.06;

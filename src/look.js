@@ -1,3 +1,3 @@
-// Which look the game wears. The toy shop redesign is being built behind
-// `?toy` in the address until it replaces the old look.
-export const TOY = new URLSearchParams(location.search).has('toy');
+// Which look the game wears. The toy shop is the game's look; `?classic` in
+// the address brings back the old neon arena.
+export const TOY = !new URLSearchParams(location.search).has('classic');

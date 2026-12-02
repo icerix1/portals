@@ -672,3 +672,30 @@ body.toy kbd { border-radius: 7px; }
 body.toy #cross i { border-radius: 2px; background: var(--ink); }
 body.toy #cross b { width: 4px; height: 4px; left: -2px; top: -2px; border-radius: 50%; }
 body.toy .pd { letter-spacing: 0; }
+
+/* things the fighters say */
+.say {
+  position: absolute; transform: translate(-50%, -100%); padding: 4px 11px; border-radius: 14px; white-space: nowrap; pointer-events: none;
+  font: 600 16px var(--head); color: #1b204a; background: #fff6e0; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+  animation: say 1.7s ease-out forwards;
+}
+@keyframes say { 0% { opacity: 0; margin-top: 10px; } 12% { opacity: 1; margin-top: 0; } 80% { opacity: 1; } 100% { opacity: 0; margin-top: -14px; } }
+/* the lobby in the toy look: no section letters, rounder cards */
+body.toy h2 i { display: none; }
+body.toy h2 { letter-spacing: 0.02em; text-transform: none; font-weight: 600; }
+body.toy .mode, body.toy .rule, body.toy .opt, body.toy .play, body.toy .tab { letter-spacing: 0.01em; }
+body.toy .mode { border-radius: 16px; }
+body.toy .mode b { font: 700 26px/1 var(--head); letter-spacing: 0; text-transform: none; }
+body.toy .mode.on::before { display: none; }
+body.toy .mode .flag { border-radius: 0 14px 0 12px; letter-spacing: 0.02em; text-transform: none; font-size: 12px; }
+body.toy .glyph { border-radius: 14px; }
+body.toy .opt { text-transform: none; border-radius: 9px; }
+body.toy .tab { text-transform: none; }
+body.toy .tab i { display: none; }
+body.toy .play { clip-path: none; border-radius: 20px; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35); }
+body.toy .play b { font-style: normal; text-transform: none; letter-spacing: 0; }
+body.toy .play span { letter-spacing: 0.01em; text-transform: none; }
+body.toy .logo b { font-style: normal; letter-spacing: 0.01em; }
+body.toy .gate-box h1 { font-style: normal; letter-spacing: 0.01em; }
+body.toy .cap { letter-spacing: 0.03em; text-transform: none; font-size: 13px; }
+body.toy #over-title { font-style: normal; text-transform: none; letter-spacing: 0; }

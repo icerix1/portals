@@ -1,7 +1,7 @@
 // Service worker: lets the game be installed and opened without a connection.
 // The network is tried first so a new version always wins when online; the
 // cache is only the fallback.
-const CACHE = 'puffgate-v17';
+const CACHE = 'puffgate-v18';
 const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'src/main.js', 'src/world.js', 'src/portals.js', 'src/bot.js', 'src/fighter.js', 'src/weapons.js', 'src/physics.js', 'src/audio.js', 'src/net.js', 'src/look.js',
@@ -12,6 +12,7 @@ const CORE = [
   'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png',
   'audio/menu.mp3', 'audio/battle.mp3',
+  'fonts/fredoka-latin-500-normal.woff2', 'fonts/fredoka-latin-600-normal.woff2', 'fonts/fredoka-latin-700-normal.woff2',
 ];
 
 self.addEventListener('install', (e) => {

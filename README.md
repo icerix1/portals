@@ -135,12 +135,12 @@ Each arena has five weapon pads at fixed places; pads refill about 14 seconds af
 
 | Weapon | Notes |
 | --- | --- |
-| Sidearm | Always carried. Endless spare ammo |
-| Pulse rifle | Automatic and steady |
-| Shotgun | Loads shell by shell |
-| Grenade launcher | Grenades bounce and go through portals; the blast also throws you |
-| Railgun | One heavy, precise shot |
-| Flamethrower | Short range and wide: hard to miss with |
+| Dart Popper | Always carried. Endless spare ammo |
+| Marble Rattler | Automatic and steady |
+| Confetti Cannon | Loads shell by shell |
+| Boing Bomb | Grenades bounce and go through portals; the blast also throws you |
+| Pencil Sniper | One heavy, precise shot |
+| Bubble Blaster | Short range and wide: hard to miss with |
 
 Holding fire keeps any of them shooting.
 
@@ -296,11 +296,20 @@ npm start
 
 On Render: create a **Web Service** from this repository with root directory `server`, build command `npm install` and start command `node server.js` (or use the `render.yaml` blueprint). The address the game uses is the service URL with `wss://` in front. On the free plan the service sleeps after a while without use, so the first connection can take up to a minute.
 
-## Toy shop redesign (in progress)
+## The look: a toy shop at night
 
-The game is being redrawn as a toy shop at night, so the round plush fighters have a world that fits them: alphabet blocks, cardboard boxes, painted shelves, stacks of plastic rings, a train-carriage look for the pieces that move, floorboards and star wallpaper, with warm lamps instead of neon. Only portals and pickups glow.
+Puffgate is about plushies that got out of the claw machine after closing time and fight over who gets the top shelf. Everything is drawn to fit that:
 
-While it is being built it sits behind a switch: add `?toy` to the address to see it. So far it covers the arena surfaces and lighting, the sidearm (a foam dart blaster) and the in-match HUD (rounded tiles in the Fredoka typeface). The sky, the pickup pads, the other weapons and the menus still have the old look.
+- **Arenas**: alphabet blocks (one of them put back upside down), taped cardboard boxes with a crooked price sticker, painted shelves, stacks of plastic rings for the dive towers, wooden train carriages for the pieces that move, floorboards and star wallpaper, under warm lamps. Nothing glows except portals and pickups.
+- **Weapons** are toys in bright plastic: the Dart Popper, the Marble Rattler, the Confetti Cannon, the Boing Bomb, the Pencil Sniper and the Bubble Blaster. Bare hands are Paws.
+- **Sounds** are pops, squeaks, boings and the hiss of something deflating.
+- **Portals** have a pair of eyes on top that follow you and blink.
+- **The rivals** each have a way of fighting and things to say: Grump never backs off, Mochi keeps her distance and apologises, Truffle only ever punches, Nugget is fast and wild, Biscuit takes slow careful shots. A fighter that is nearly out of stuffing narrows its eyes.
+- **Coming back**: a fallen plush is dropped back in from above, the way the claw lets go.
+- **Words**: Stuffed!, Unstuffed., Fluff everywhere!, Top shelf!, Back in the bin.
+- **Interface**: rounded tiles in the Fredoka typeface, without the section letters and decorative labels it used to have. Health is called Fluff.
+
+The old neon look is still there behind `?classic` in the address. Random events are now off unless you turn them on.
 
 ## Analytics
 

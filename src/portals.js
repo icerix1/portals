@@ -57,6 +57,10 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+const EYE_GEO = new THREE.SphereGeometry(0.2, 16, 12), PUPIL_GEO = new THREE.SphereGeometry(0.095, 12, 10);
+const EYE_WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff }), EYE_DARK = new THREE.MeshBasicMaterial({ color: 0x14121c });
+const _w = new THREE.Vector3(), _v = new THREE.Vector3();
+
 class Portal {
   constructor(index, scene, color, pair) {
     this.index = index;
@@ -91,8 +95,35 @@ class Portal {
     const light = new THREE.PointLight(this.color, 30, 9, 2);
     light.position.z = 0.8;
     this.obj.add(light);
+    // Every portal has a pair of eyes on top of its frame that follow whoever is near.
+    this.eyes = new THREE.Group();
+    this.pupils = [];
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(EYE_GEO, EYE_WHITE);
+      eye.position.set(sx * 0.3, PH / 2 + 0.16, 0.08);
+      eye.scale.set(1, 1.15, 0.6);
+      const pupil = new THREE.Mesh(PUPIL_GEO, EYE_DARK);
+      pupil.position.z = 0.15;
+      eye.add(pupil);
+      this.eyes.add(eye);
+      this.pupils.push(pupil);
+    }
+    this.obj.add(this.eyes);
     this.obj.visible = false;
     scene.add(this.obj);
+  }
+
+  // Turns the eyes towards a point in the world, and blinks now and then.
+  watch(p, time) {
+    if (!this.active) return;
+    const l = this.local(p, _w);
+    for (const pupil of this.pupils) {
+      const e = pupil.parent.position;
+      _v.set(l.x - e.x, l.y - e.y, Math.max(l.z, 0.4)).normalize();
+      pupil.position.set(_v.x * 0.085, _v.y * 0.075, 0.15);
+    }
+    const blink = ((time + this.index * 1.7 + this.center.x) % 4.1) < 0.12 ? 0.12 : 1.15;
+    for (const pupil of this.pupils) pupil.parent.scale.y = blink;
   }
 
   // `up` is the direction of the portal's long side: world up on walls, a

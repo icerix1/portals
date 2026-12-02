@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import { TOY } from './look.js';
 
-// The sidearm is always carried. Everything else is picked up from its pad
+// The weapons are toys: a dart popper, a marble rattler, a confetti cannon, a
+// bomb that boings, a pencil that snipes and a bubble blaster.
+// The dart popper is always carried. Everything else is picked up from its pad
 // in the arena (`give` is the spare ammo a pad hands out).
 // reload.type 'mag' swaps a magazine; 'shell' loads one round at a time.
 export const WEAPONS = [
-  { id: 'pistol', name: 'Sidearm', mag: 12, give: Infinity, rate: 0.17, dmg: 9, pellets: 1, spread: 0.008, auto: false, color: 0x7de3ff, snd: 'pistol', chamber: true, reload: { type: 'mag', t: 1.35, tEmpty: 1.8 } },
-  { id: 'rifle', name: 'Pulse rifle', mag: 30, give: 60, rate: 0.095, dmg: 7, pellets: 1, spread: 0.014, auto: true, color: 0x9fe8ff, snd: 'rifle', chamber: true, reload: { type: 'mag', t: 1.9, tEmpty: 2.45 } },
-  { id: 'shotgun', name: 'Shotgun', mag: 6, give: 12, rate: 0.8, dmg: 6, pellets: 9, spread: 0.075, auto: false, color: 0xffc66b, snd: 'shotgun', reload: { type: 'shell', start: 0.35, each: 0.48, end: 0.45 } },
-  { id: 'launcher', name: 'Grenade launcher', mag: 4, give: 4, rate: 0.85, dmg: 65, pellets: 1, spread: 0, auto: false, color: 0x9dff6b, snd: 'launch', grenade: true, reload: { type: 'mag', t: 2.3, tEmpty: 2.3 } },
-  { id: 'rail', name: 'Railgun', mag: 3, give: 3, rate: 1.3, dmg: 55, pellets: 1, spread: 0, auto: false, color: 0xff7de9, snd: 'rail', rail: true, reload: { type: 'mag', t: 2.0, tEmpty: 2.0 } },
-  { id: 'flamer', name: 'Flamethrower', mag: 60, give: 60, rate: 0.06, dmg: 3, pellets: 2, spread: 0.1, auto: true, color: 0xff6a2a, snd: 'flame', range: 10, flame: true, reload: { type: 'mag', t: 2.4, tEmpty: 2.4 } },
+  { id: 'pistol', name: 'Dart Popper', mag: 12, give: Infinity, rate: 0.17, dmg: 9, pellets: 1, spread: 0.008, auto: false, color: 0x7de3ff, snd: 'pistol', chamber: true, reload: { type: 'mag', t: 1.35, tEmpty: 1.8 } },
+  { id: 'rifle', name: 'Marble Rattler', mag: 30, give: 60, rate: 0.095, dmg: 7, pellets: 1, spread: 0.014, auto: true, color: 0x9fe8ff, snd: 'rifle', chamber: true, reload: { type: 'mag', t: 1.9, tEmpty: 2.45 } },
+  { id: 'shotgun', name: 'Confetti Cannon', mag: 6, give: 12, rate: 0.8, dmg: 6, pellets: 9, spread: 0.075, auto: false, color: 0xffc66b, snd: 'shotgun', reload: { type: 'shell', start: 0.35, each: 0.48, end: 0.45 } },
+  { id: 'launcher', name: 'Boing Bomb', mag: 4, give: 4, rate: 0.85, dmg: 65, pellets: 1, spread: 0, auto: false, color: 0x9dff6b, snd: 'launch', grenade: true, reload: { type: 'mag', t: 2.3, tEmpty: 2.3 } },
+  { id: 'rail', name: 'Pencil Sniper', mag: 3, give: 3, rate: 1.3, dmg: 55, pellets: 1, spread: 0, auto: false, color: 0xff7de9, snd: 'rail', rail: true, reload: { type: 'mag', t: 2.0, tEmpty: 2.0 } },
+  { id: 'flamer', name: 'Bubble Blaster', mag: 60, give: 60, rate: 0.06, dmg: 3, pellets: 2, spread: 0.1, auto: true, color: 0xff6a2a, snd: 'flame', range: 10, flame: true, reload: { type: 'mag', t: 2.4, tEmpty: 2.4 } },
 ];
 export const weaponIndex = (id) => WEAPONS.findIndex((w) => w.id === id);
 
@@ -28,17 +30,22 @@ export const newInventory = () => ({
 
 // Fists: the melee option every fighter always has. Put the gun away and the
 // fire button throws punches instead.
-export const MELEE = { name: 'Fists', dmg: 30, range: 2.3, cooldown: 0.34 };
+export const MELEE = { name: 'Paws', dmg: 30, range: 2.3, cooldown: 0.34 };
 
-const METAL = new THREE.MeshLambertMaterial({ color: 0x2a303c, emissive: 0x0e1118 });
-const STEEL = new THREE.MeshLambertMaterial({ color: 0x8591a6, emissive: 0x181d28 });
-const GRIP = new THREE.MeshLambertMaterial({ color: 0x14161c, emissive: 0x08090c });
-const WOOD = new THREE.MeshLambertMaterial({ color: 0x7a5232, emissive: 0x1c1108 });
+const G_METAL = new THREE.MeshLambertMaterial({ color: 0x2a303c, emissive: 0x0e1118 });
+const G_STEEL = new THREE.MeshLambertMaterial({ color: 0x8591a6, emissive: 0x181d28 });
+const G_GRIP = new THREE.MeshLambertMaterial({ color: 0x14161c, emissive: 0x08090c });
+const G_WOOD = new THREE.MeshLambertMaterial({ color: 0x7a5232, emissive: 0x1c1108 });
 const glowMats = {}, tintMats = {};
 function glow(color) {
   if (!glowMats[color]) glowMats[color] = new THREE.MeshBasicMaterial({ color });
   return glowMats[color];
 }
+// [main, panels, details] for each toy.
+const TOY_PAL = {
+  pistol: [0xff8a3d, 0x3f7fe0, 0xffc93c], rifle: [0x3f7fe0, 0xff8a3d, 0xffc93c], shotgun: [0xe2574c, 0xffc93c, 0x5fd6b0],
+  launcher: [0x4fb884, 0xff8a3d, 0xffc93c], rail: [0xffc93c, 0xff8fb0, 0x4fb884], flamer: [0x5aa9ff, 0xff8fb0, 0xfff3a0],
+};
 // Toy plastic: bright, matt, with a little of its own colour in the shade.
 const plasticMats = {};
 function plastic(color) {
@@ -86,7 +93,11 @@ function mergeParts(parts) {
 export function buildWeapon(id) {
   const w = WEAPONS[weaponIndex(id)];
   const g = new THREE.Group();
-  const lit = glow(w.color), body = tint(w.color);
+  // In the toy shop every gun is bright plastic in its own colours.
+  const pal = TOY ? TOY_PAL[id] : null;
+  const lit = pal ? plastic(pal[2]) : glow(w.color), body = pal ? plastic(pal[1]) : tint(w.color);
+  const METAL = pal ? plastic(pal[0]) : G_METAL, STEEL = pal ? plastic(0xf4f1ea) : G_STEEL;
+  const GRIP = pal ? plastic(0x2d4fa8) : G_GRIP, WOOD = pal ? plastic(0xffc93c) : G_WOOD;
   const parts = [], _m = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
   const put = (geo, m, x, y, z, rx) => {
     _m.compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(rx, 0, 0)), ONE);
