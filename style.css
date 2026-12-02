@@ -702,3 +702,10 @@ body.toy #over-title { font-style: normal; text-transform: none; letter-spacing:
 
 /* small HUD labels stay readable over bright floors */
 body.toy #vitals .cap, body.toy #jet span, body.toy #speed span, body.toy #ammo-box .cap, body.toy #bot-bar span, body.toy .pd, body.toy #portal-state .cap { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); color: var(--ink); }
+
+/* fewer words on screen: the bars and tiles speak for themselves */
+body.toy #vitals .cap, body.toy #jet span, body.toy #bot-bar span, body.toy #ammo-box .cap, body.toy #portal-state .cap { display: none; }
+body.toy #stance .st i { font-size: 0; }
+body.toy #stance .st i kbd { font-size: 10px; }
+body.toy #stance .st { min-width: 104px; padding-top: 7px; }
+body.toy .plate { border-radius: 14px; }

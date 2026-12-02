@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TOY } from './look.js';
+import { TOY, STATION } from './look.js';
 
 // The sidearm is always carried. Everything else is picked up from its pad
 // in the arena (`give` is the spare ammo a pad hands out).
@@ -92,10 +92,12 @@ export function buildWeapon(id) {
   const w = WEAPONS[weaponIndex(id)];
   const g = new THREE.Group();
   // In the toy shop every gun is bright plastic in its own colours.
-  const pal = TOY ? TOY_PAL[id] : null;
-  const lit = pal ? plastic(pal[2]) : glow(w.color), body = pal ? plastic(pal[1]) : tint(w.color);
-  const METAL = pal ? plastic(pal[0]) : G_METAL, STEEL = pal ? plastic(0xf4f1ea) : G_STEEL;
-  const GRIP = pal ? plastic(0x2d4fa8) : G_GRIP, WOOD = pal ? plastic(0xffc93c) : G_WOOD;
+  // On the station the guns are one family: a pale shell, dark grips, and the
+  // weapon's own colour on its panels.
+  const pal = TOY ? TOY_PAL[id] : STATION ? [0xe4e8ee, w.color, w.color] : null;
+  const lit = pal && TOY ? plastic(pal[2]) : glow(w.color), body = pal ? plastic(pal[1]) : tint(w.color);
+  const METAL = pal ? plastic(pal[0]) : G_METAL, STEEL = pal ? plastic(TOY ? 0xf4f1ea : 0x9aa3b2) : G_STEEL;
+  const GRIP = pal ? plastic(TOY ? 0x2d4fa8 : 0x232a38) : G_GRIP, WOOD = pal ? plastic(TOY ? 0xffc93c : 0x232a38) : G_WOOD;
   const parts = [], _m = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
   const put = (geo, m, x, y, z, rx) => {
     _m.compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(rx, 0, 0)), ONE);

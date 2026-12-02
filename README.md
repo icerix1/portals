@@ -300,12 +300,15 @@ On Render: create a **Web Service** from this repository with root directory `se
 
 The arenas are the decks of a bright station in orbit, with the planet outside.
 
-- **Surfaces** are flat painted panels with seams, bolts and stencilled markings instead of glowing grids. Every kind of structure has its own colour so the arena reads at a glance: teal pillars with sector codes, yellow cargo crates, pale perforated catwalks, loud dive towers marked DIVE and JUMP, and dark moving parts with a band of chevrons. Floor markings are painted lines. Only portals and pickups glow.
-- **Two decks**: Grid is the day side (cool light, a blue planet, orange trim); Stacks is the night side (warm light, an amber planet, violet pillars, pink trim).
+- **Restraint**: each deck is neutral greys plus one accent colour (orange on Grid, pink on Stacks), kept for what matters: the dive towers, the moving parts and one stripe round the hull.
+- **Surfaces** are flat painted panels with seams and bolts and no lettering, so nothing repeats. The signs are placed by hand and appear once: a bay letter high on each wall, a number on the floor at each end.
+- **Grounding**: every box is shaded darker towards its foot and casts a soft contact shadow on the floor, painted from the layout when the arena loads.
+- **Outside**: the planet, stars and two solar wings on a truss.
+- **Weapons** are one family: a pale shell, dark grips, and each weapon's colour on its panels.
+- **Interface**: rounded tiles in the Fredoka typeface and as few words as possible; the bars and tiles are not labelled.
 - **Portals** have a pair of eyes on top that follow you and blink.
 - **The rivals** each have a way of fighting and things to say: Grump never backs off, Mochi keeps her distance and apologises, Truffle only ever punches, Nugget is fast and wild, Biscuit takes slow careful shots. A fighter that is nearly out of fluff narrows its eyes.
 - **Coming back**: a fallen fighter is dropped back in from above.
-- **Interface**: rounded tiles in the Fredoka typeface, without section letters or decorative labels. Health is called Fluff.
 
 The old neon look is behind `?classic` in the address. Random events are off unless you turn them on.
 
