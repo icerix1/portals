@@ -66,14 +66,16 @@ function mergeParts(parts) {
   for (const p of parts) { if (!by.has(p.m)) by.set(p.m, []); by.get(p.m).push(p.geo); }
   for (const [m, geos] of by) {
     let nv = 0, ni = 0;
-    for (const g of geos) { nv += g.attributes.position.count; ni += g.index.count; }
-    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint16Array(ni);
+    for (const g of geos) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     let v = 0, k = 0;
     for (const g of geos) {
       pos.set(g.attributes.position.array, v * 3);
       nor.set(g.attributes.normal.array, v * 3);
-      for (let j = 0; j < g.index.count; j++) idx[k++] = g.index.array[j] + v;
-      v += g.attributes.position.count;
+      const n = g.attributes.position.count;
+      if (g.index) for (let j = 0; j < g.index.count; j++) idx[k++] = g.index.array[j] + v;
+      else for (let j = 0; j < n; j++) idx[k++] = v + j;
+      v += n;
       g.dispose();
     }
     const geo = new THREE.BufferGeometry();
@@ -85,154 +87,155 @@ function mergeParts(parts) {
   return out;
 }
 
-// Builds a weapon out of boxes and tubes. Local -Z is the muzzle direction,
-// sizes are in metres. userData.mag is the part that leaves the gun on reload
-// and userData.slide the part that racks back (slide, bolt handle or pump).
+// Builds a weapon. Local -Z is the muzzle direction, sizes are in metres.
+// userData.mag is the part that leaves the gun on reload and userData.slide
+// the part that racks back (slide, bolt handle or pump).
+//
+// Each gun starts from a side profile: an outline drawn in (forward, up)
+// coordinates and cut out of a slab with bevelled edges, so it has a real
+// silhouette instead of being a stack of boxes. Rings, balls, cones and tubes
+// go on top. Every gun has one thing that only it has: the sidearm's emitter
+// ring, the rifle's carry handle, the shotgun's twin flared barrels, the
+// launcher's revolving drum, the railgun's coils and the flamethrower's tank.
 export function buildWeapon(id) {
   const w = WEAPONS[weaponIndex(id)];
   const g = new THREE.Group();
-  // In the toy shop every gun is bright plastic in its own colours.
   // On the station the guns are one family: a pale shell, dark grips, and the
-  // weapon's own colour on its panels.
+  // weapon's own colour on its panels. The toy experiment has its own plastics.
   const pal = TOY ? TOY_PAL[id] : STATION ? [0xe4e8ee, w.color, w.color] : null;
   const lit = pal && TOY ? plastic(pal[2]) : glow(w.color), body = pal ? plastic(pal[1]) : tint(w.color);
   const METAL = pal ? plastic(pal[0]) : G_METAL, STEEL = pal ? plastic(TOY ? 0xf4f1ea : 0x9aa3b2) : G_STEEL;
-  const GRIP = pal ? plastic(TOY ? 0x2d4fa8 : 0x232a38) : G_GRIP, WOOD = pal ? plastic(TOY ? 0xffc93c : 0x232a38) : G_WOOD;
+  const GRIP = pal ? plastic(TOY ? 0x2d4fa8 : 0x232a38) : G_GRIP;
   const parts = [], _m = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
-  const put = (geo, m, x, y, z, rx) => {
+  const put = (geo, m, x = 0, y = 0, z = 0, rx = 0) => {
     _m.compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(rx, 0, 0)), ONE);
     parts.push({ geo: geo.applyMatrix4(_m), m });
   };
-  // fixed pieces
-  const box = (sx, sy, sz, x, y, z, m = METAL, rx = 0) => put(new THREE.BoxGeometry(sx, sy, sz), m, x, y, z, rx);
-  const tube = (r, len, x, y, z, m = STEEL, seg = 10, r2 = r) => put(new THREE.CylinderGeometry(r2, r, len, seg).rotateX(Math.PI / 2), m, x, y, z, 0);
+  // --- shapes. f = metres towards the muzzle, u = metres up. ---
+  // an outline [[f, u], ...] cut from a slab `thick` wide
+  const profGeo = (pts, thick, bevel = 0.006) => {
+    const sh = new THREE.Shape();
+    pts.forEach(([f, u], k) => (k ? sh.lineTo(f, u) : sh.moveTo(f, u)));
+    sh.closePath();
+    const depth = Math.max(0.002, thick - bevel * 2);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, steps: 1, curveSegments: 4 });
+    geo.translate(0, 0, -depth / 2);
+    geo.rotateY(Math.PI / 2); // the outline's "forward" becomes -Z
+    return geo;
+  };
+  const prof = (pts, thick, m = METAL, bevel) => put(profGeo(pts, thick, bevel), m);
+  const box = (sx, sy, sz, f, u, m = METAL, rx = 0, x = 0) => put(new THREE.BoxGeometry(sx, sy, sz), m, x, u, -f, rx);
+  // a tube along the barrel from f0 to f1; r2 flares or tapers its front end
+  const tube = (r, f0, f1, u, m = STEEL, x = 0, r2 = r, seg = 12) => put(new THREE.CylinderGeometry(r2, r, f1 - f0, seg).rotateX(-Math.PI / 2), m, x, u, -(f0 + f1) / 2);
+  // a ring round the barrel (facing forward)
+  const ring = (R, r, f, u, m = STEEL, x = 0) => put(new THREE.TorusGeometry(R, r, 8, 18), m, x, u, -f);
+  // an arc seen from the side: `flip` hangs it downwards (a trigger guard), otherwise it arches up (a handle)
+  const arc = (R, r, f, u, m = STEEL, flip = false, span = Math.PI) => put(new THREE.TorusGeometry(R, r, 6, 14, span).rotateY(Math.PI / 2), m, 0, u, -f, flip ? Math.PI : 0);
+  const ball = (r, f, u, m = STEEL, sx = 1, sy = 1, sz = 1, x = 0) => put(new THREE.SphereGeometry(r, 14, 10).scale(sx, sy, sz), m, x, u, -f);
   // moving pieces (magazine, slide): their own meshes
-  const mov = (geo, m, x, y, z, rx = 0) => {
+  const mov = (geo, m, f, u, rx = 0) => {
     const mesh = new THREE.Mesh(geo, m);
-    mesh.position.set(x, y, z); mesh.rotation.x = rx;
+    mesh.position.set(0, u, -f); mesh.rotation.x = rx;
     g.add(mesh);
     return mesh;
   };
   const B = (sx, sy, sz) => new THREE.BoxGeometry(sx, sy, sz);
-  const grip = (z, y = -0.075) => { box(0.034, 0.095, 0.042, 0, y, z, GRIP, 0.25); box(0.036, 0.012, 0.046, 0, y - 0.045, z + 0.012, METAL, 0.25); };
-  const guard = (z, y = -0.04) => { box(0.008, 0.006, 0.06, 0, y - 0.012, z, METAL); box(0.008, 0.028, 0.006, 0, y, z - 0.03, METAL); };
-  const stock = (z, m = METAL) => { box(0.036, 0.05, 0.2, 0, -0.012, z, m); box(0.042, 0.09, 0.026, 0, -0.022, z + 0.11, GRIP); };
+  const kid = (parent, geo, m, x, y, z) => { const c = new THREE.Mesh(geo, m); c.position.set(x, y, z); parent.add(c); return c; };
   let mag, slide;
-  if (id === 'pistol' && TOY) {
-    // Toy shop: a foam dart blaster in bright plastic.
-    const P = (c) => plastic(c);
-    box(0.044, 0.05, 0.19, 0, 0.004, -0.05, P(0xff8a3d));                 // body
-    box(0.046, 0.016, 0.12, 0, -0.012, -0.07, P(0xffc93c));                // stripe
-    tube(0.021, 0.07, 0, 0.012, -0.175, P(0xf4f1ea), 12);                  // barrel
-    tube(0.025, 0.016, 0, 0.012, -0.205, P(0xff5a4a), 12);                 // safety-orange tip
-    tube(0.009, 0.05, 0, 0.012, -0.235, P(0x3f7fe0), 8);                   // the dart
-    tube(0.016, 0.012, 0, 0.012, -0.262, P(0xff8a3d), 10);                 // its suction cup
-    box(0.038, 0.11, 0.05, 0, -0.068, 0.02, P(0xff8a3d), 0.18);            // grip
-    box(0.04, 0.07, 0.03, 0, -0.07, 0.036, P(0x2d4fa8), 0.18);             // grip pad
-    box(0.012, 0.03, 0.012, 0, -0.03, -0.022, P(0xffc93c), 0.3);           // trigger
-    box(0.01, 0.006, 0.07, 0, -0.05, -0.03, P(0xff8a3d));                  // guard
-    box(0.01, 0.034, 0.008, 0, -0.035, -0.064, P(0xff8a3d));
-    slide = mov(B(0.048, 0.03, 0.15), P(0x3f7fe0), 0, 0.044, -0.03);       // priming slide
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.056, 12).rotateZ(Math.PI / 2), P(0xffc93c)); knob.position.set(0, 0.004, 0.062); slide.add(knob);
-    mag = mov(B(0.026, 0.1, 0.036), P(0xffc93c), 0, -0.07, 0.02, 0.18);    // dart clip
-  } else if (id === 'pistol') {
-    box(0.03, 0.03, 0.17, 0, 0, -0.05, STEEL);
-    box(0.034, 0.008, 0.1, 0, 0.004, -0.07, lit);
-    box(0.022, 0.02, 0.06, 0, -0.024, -0.1, body); // under-barrel light
-    box(0.016, 0.014, 0.004, 0, -0.024, -0.131, lit);
-    tube(0.009, 0.03, 0, 0.034, -0.168, STEEL, 8);
-    box(0.032, 0.11, 0.048, 0, -0.065, 0.02, GRIP, 0.18);
-    box(0.036, 0.012, 0.052, 0, -0.118, 0.03, METAL, 0.18);
-    guard(-0.03, -0.028);
-    slide = mov(B(0.036, 0.042, 0.2), METAL, 0, 0.035, -0.06);
-    for (const z of [0.07, 0.085]) { const s2 = new THREE.Mesh(B(0.038, 0.03, 0.005), STEEL); s2.position.set(0, 0, z); slide.add(s2); } // serrations
-    const sight = new THREE.Mesh(B(0.006, 0.01, 0.01), lit); sight.position.set(0, 0.026, -0.09); slide.add(sight);
-    mag = mov(B(0.024, 0.1, 0.034), STEEL, 0, -0.07, 0.02, 0.18);
+  if (id === 'pistol') {
+    // Sidearm: a stubby blaster with a bulb of light inside an emitter ring.
+    prof([[-0.075, 0.0], [-0.07, 0.05], [-0.02, 0.066], [0.1, 0.056], [0.15, 0.034], [0.15, 0.004], [0.07, -0.014], [-0.02, -0.014]], 0.042);
+    prof([[0.0, 0.0], [0.12, 0.004], [0.135, 0.024], [0.02, 0.034]], 0.047, body, 0.004);             // colour panel
+    prof([[-0.07, 0.002], [-0.018, 0.002], [-0.04, -0.112], [-0.095, -0.106]], 0.036, GRIP);            // raked grip
+    arc(0.026, 0.005, 0.02, -0.016, STEEL, true);                                                       // trigger guard
+    ring(0.03, 0.007, 0.158, 0.02, STEEL);
+    ball(0.02, 0.158, 0.02, lit);
+    box(0.012, 0.016, 0.03, -0.045, 0.074, STEEL);                                                      // rear sight
+    slide = mov(profGeo([[-0.065, 0.0], [0.09, 0.0], [0.07, 0.016], [-0.05, 0.02]], 0.034, 0.004), body, 0.0, 0.062);
+    mag = mov(B(0.024, 0.1, 0.034), STEEL, -0.03, -0.07, 0.2);
   } else if (id === 'rifle') {
-    box(0.05, 0.07, 0.34, 0, 0, -0.08, body);
-    box(0.052, 0.03, 0.12, 0, -0.03, -0.1, METAL);
-    box(0.046, 0.05, 0.22, 0, 0, -0.34, METAL);
-    box(0.054, 0.008, 0.16, 0, 0.012, -0.34, lit);
-    for (const z of [-0.27, -0.33, -0.39]) box(0.05, 0.03, 0.012, 0, -0.012, z, GRIP); // vents
-    tube(0.011, 0.24, 0, 0.008, -0.55, STEEL, 8);
-    tube(0.018, 0.07, 0, 0.008, -0.65, METAL, 8);
-    box(0.02, 0.012, 0.36, 0, 0.041, -0.12, METAL); // top rail
-    tube(0.019, 0.1, 0, 0.068, -0.08, METAL, 10); // optic
-    box(0.012, 0.018, 0.02, 0, 0.05, -0.08, METAL);
-    tube(0.015, 0.004, 0, 0.068, -0.131, lit, 10);
-    box(0.008, 0.03, 0.01, 0, 0.05, -0.44, METAL);
-    stock(0.19);
-    grip(0.04);
-    guard(-0.02);
-    mag = mov(B(0.03, 0.14, 0.06), STEEL, 0, -0.1, -0.1, -0.12);
-    slide = mov(B(0.064, 0.016, 0.03), STEEL, 0, 0.022, 0.0);
+    // Pulse rifle: a long bullpup with a carry handle and a vented shroud.
+    prof([[-0.31, 0.034], [-0.31, -0.056], [-0.23, -0.066], [-0.15, -0.032], [-0.02, -0.036], [0.03, -0.022], [0.3, -0.022], [0.35, 0.0], [0.35, 0.03], [0.2, 0.046], [-0.1, 0.05]], 0.05);
+    prof([[0.06, -0.014], [0.29, -0.014], [0.325, 0.004], [0.325, 0.022], [0.06, 0.032]], 0.056, body, 0.004); // shroud
+    for (const f of [0.1, 0.15, 0.2, 0.25]) box(0.06, 0.03, 0.014, f, 0.008, GRIP, 0.5);                  // vents
+    prof([[-0.3, 0.02], [-0.19, 0.02], [-0.19, -0.03], [-0.3, -0.04]], 0.054, GRIP, 0.004);               // butt pad
+    tube(0.012, 0.35, 0.54, 0.006, STEEL);
+    ring(0.019, 0.006, 0.54, 0.006, STEEL);
+    ball(0.011, 0.552, 0.006, lit);
+    arc(0.085, 0.008, 0.0, 0.048, STEEL);                                                                 // carry handle
+    box(0.01, 0.014, 0.02, 0.0, 0.14, lit);                                                               // its sight bead
+    prof([[-0.075, -0.03], [-0.03, -0.03], [-0.05, -0.125], [-0.1, -0.12]], 0.036, GRIP);
+    arc(0.024, 0.005, -0.005, -0.044, STEEL, true);
+    mag = mov(profGeo([[-0.03, 0.06], [0.03, 0.06], [0.045, -0.07], [-0.01, -0.08]], 0.03, 0.004), STEEL, -0.17, -0.09);
+    slide = mov(B(0.066, 0.016, 0.03), STEEL, 0.0, 0.03);
   } else if (id === 'shotgun') {
-    box(0.052, 0.07, 0.3, 0, 0, -0.05, body);
-    box(0.056, 0.01, 0.1, 0, 0.03, -0.05, lit);
-    tube(0.017, 0.52, 0, 0.02, -0.42, STEEL, 10);
-    tube(0.02, 0.03, 0, 0.02, -0.67, METAL, 10);
-    tube(0.014, 0.42, 0, -0.016, -0.36, METAL, 8);
-    box(0.012, 0.03, 0.012, 0, 0.002, -0.56, METAL); // barrel clamp
-    box(0.006, 0.012, 0.008, 0, 0.042, -0.66, lit); // bead sight
-    box(0.038, 0.062, 0.24, 0, -0.022, 0.2, WOOD);
-    box(0.042, 0.09, 0.026, 0, -0.03, 0.33, GRIP);
-    box(0.034, 0.085, 0.04, 0, -0.07, 0.06, WOOD, 0.3);
-    guard(0.0);
-    slide = mov(B(0.052, 0.046, 0.15), WOOD, 0, -0.016, -0.33);
-    for (const z of [-0.05, 0, 0.05]) { const r = new THREE.Mesh(B(0.056, 0.05, 0.008), GRIP); r.position.set(0, 0, z); slide.add(r); }
-    mag = mov(B(0.02, 0.02, 0.055), lit, 0, -0.045, -0.08); // a single shell
+    // Shotgun: two fat barrels side by side that flare at the mouth, and a swept stock.
+    prof([[-0.11, 0.038], [0.13, 0.04], [0.13, -0.034], [-0.02, -0.042], [-0.11, -0.022]], 0.066, body);
+    prof([[-0.1, 0.034], [-0.33, 0.004], [-0.37, -0.1], [-0.3, -0.1], [-0.25, -0.05], [-0.1, -0.022]], 0.042, GRIP); // stock
+    for (const x of [-0.021, 0.021]) {
+      tube(0.019, 0.13, 0.6, 0.012, STEEL, x);
+      tube(0.019, 0.6, 0.66, 0.012, STEEL, x, 0.03);                                                     // the flare
+      tube(0.014, 0.6, 0.662, 0.012, GRIP, x, 0.025);                                                    // the dark of the bore
+    }
+    box(0.09, 0.012, 0.03, 0.36, 0.012, METAL);                                                          // band holding the barrels
+    box(0.09, 0.012, 0.03, 0.56, 0.012, METAL);
+    ball(0.008, 0.64, 0.05, lit);                                                                        // bead sight
+    arc(0.026, 0.005, 0.0, -0.045, STEEL, true);
+    slide = mov(new THREE.CylinderGeometry(0.034, 0.034, 0.16, 10).rotateX(Math.PI / 2), GRIP, 0.33, -0.03);
+    for (const z of [-0.05, 0, 0.05]) kid(slide, new THREE.TorusGeometry(0.035, 0.005, 6, 12), STEEL, 0, 0, z);
+    mag = mov(new THREE.CylinderGeometry(0.011, 0.011, 0.055, 8).rotateX(Math.PI / 2), lit, 0.08, -0.05); // a single shell
     mag.visible = false;
   } else if (id === 'launcher') {
-    tube(0.05, 0.32, 0, 0.01, -0.26, STEEL, 14);
-    tube(0.058, 0.035, 0, 0.01, -0.405, METAL, 14);
-    tube(0.046, 0.006, 0, 0.01, -0.424, lit, 14);
-    tube(0.055, 0.02, 0, 0.01, -0.2, METAL, 14);
-    box(0.06, 0.08, 0.2, 0, 0, 0.02, body);
-    box(0.064, 0.01, 0.12, 0, 0.02, 0.02, lit);
-    box(0.012, 0.05, 0.012, 0, 0.085, -0.3, METAL); // leaf sight
-    box(0.03, 0.008, 0.012, 0, 0.11, -0.3, lit);
-    box(0.03, 0.04, 0.1, 0, -0.06, -0.24, GRIP); // fore grip
-    stock(0.2);
-    grip(0.07, -0.08);
-    mag = mov(new THREE.CylinderGeometry(0.068, 0.068, 0.1, 6).rotateX(Math.PI / 2), METAL, 0, -0.005, -0.06);
+    // Grenade launcher: a short fat barrel behind a revolving drum, and a loop for a stock.
+    prof([[-0.12, 0.04], [0.02, 0.05], [0.02, -0.045], [-0.1, -0.05]], 0.06, body);
+    tube(0.052, 0.1, 0.4, 0.012, METAL, 0, 0.052, 14);
+    tube(0.06, 0.37, 0.41, 0.012, STEEL, 0, 0.066, 14);                                                   // muzzle collar
+    tube(0.044, 0.39, 0.412, 0.012, GRIP, 0, 0.05, 14);                                                   // the bore
+    ring(0.058, 0.008, 0.18, 0.012, STEEL);
+    arc(0.075, 0.011, -0.2, -0.01, GRIP, false, Math.PI * 2);                                             // loop stock
+    box(0.03, 0.02, 0.1, -0.13, -0.005, GRIP);
+    prof([[-0.085, -0.04], [-0.04, -0.04], [-0.06, -0.135], [-0.11, -0.13]], 0.036, GRIP);
+    ball(0.034, 0.26, -0.065, GRIP, 1, 1.25, 1);                                                          // fore grip knob
+    box(0.012, 0.05, 0.012, 0.3, 0.085, STEEL); box(0.03, 0.008, 0.012, 0.3, 0.112, lit);                 // leaf sight
+    mag = mov(new THREE.CylinderGeometry(0.072, 0.072, 0.1, 6).rotateX(Math.PI / 2), METAL, 0.06, -0.005);
     for (let i = 0; i < 6; i++) {
-      const a = (i + 0.5) / 6 * Math.PI * 2, c = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.104, 8).rotateX(Math.PI / 2), i % 2 ? STEEL : lit);
-      c.position.set(Math.cos(a) * 0.044, Math.sin(a) * 0.044, 0); mag.add(c);
+      const a = (i + 0.5) / 6 * Math.PI * 2;
+      kid(mag, new THREE.SphereGeometry(0.02, 10, 8), i % 2 ? STEEL : lit, Math.cos(a) * 0.046, Math.sin(a) * 0.046, -0.05);
     }
-    slide = mov(B(0.1, 0.02, 0.04), STEEL, 0, 0.065, -0.14);
-  } else if (id === 'flamer') {
-    box(0.06, 0.08, 0.3, 0, 0, -0.04, body);
-    tube(0.017, 0.34, 0, 0.012, -0.36, STEEL, 8);
-    tube(0.012, 0.3, 0, -0.022, -0.34, METAL, 6); // fuel line
-    tube(0.034, 0.07, 0, 0.012, -0.55, METAL, 10, 0.02); // nozzle
-    tube(0.026, 0.006, 0, 0.012, -0.587, lit, 10);
-    box(0.014, 0.014, 0.03, 0, -0.03, -0.56, lit); // pilot light
-    box(0.03, 0.04, 0.09, 0, -0.055, -0.2, GRIP);
-    box(0.02, 0.012, 0.16, 0, 0.046, -0.04, METAL);
-    stock(0.2);
-    grip(0.1, -0.08);
-    mag = mov(new THREE.CylinderGeometry(0.05, 0.05, 0.2, 12), body, 0, -0.14, 0.02); // fuel tank
-    for (const y of [-0.06, 0.06]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.053, 0.02, 12), lit); b.position.y = y; mag.add(b); }
-    const capT = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.03, 8), METAL); capT.position.y = 0.11; mag.add(capT);
-    slide = mov(B(0.07, 0.02, 0.05), STEEL, 0, 0.05, 0.0);
+    slide = mov(B(0.1, 0.02, 0.04), STEEL, 0.14, 0.07);
+  } else if (id === 'rail') {
+    // Railgun: a two-pronged fork with a line of light between the prongs and coils round them.
+    prof([[-0.17, 0.0], [-0.13, 0.052], [0.1, 0.052], [0.15, 0.02], [0.15, -0.02], [0.1, -0.052], [-0.13, -0.052]], 0.062, body);
+    prof([[0.12, 0.05], [0.72, 0.034], [0.76, 0.022], [0.72, 0.018], [0.12, 0.02]], 0.022, METAL, 0.004);  // upper prong
+    prof([[0.12, -0.05], [0.72, -0.034], [0.76, -0.022], [0.72, -0.018], [0.12, -0.02]], 0.022, METAL, 0.004); // lower prong
+    box(0.01, 0.022, 0.56, 0.42, 0.0, lit);                                                               // the beam
+    for (const f of [0.24, 0.38, 0.52, 0.66]) put(new THREE.TorusGeometry(0.052 - (f - 0.24) * 0.03, 0.01, 8, 16).scale(0.62, 1, 1), STEEL, 0, 0, -f);
+    prof([[-0.16, 0.03], [-0.37, 0.03], [-0.37, -0.085], [-0.33, -0.085], [-0.28, -0.012], [-0.16, -0.03]], 0.034, GRIP); // skeleton stock
+    tube(0.021, -0.12, 0.1, 0.09, METAL, 0, 0.021, 12);                                                   // scope
+    tube(0.021, 0.1, 0.13, 0.09, METAL, 0, 0.028, 12);
+    ball(0.017, 0.128, 0.09, lit, 1, 1, 0.4);
+    box(0.012, 0.03, 0.02, -0.07, 0.062, STEEL); box(0.012, 0.03, 0.02, 0.05, 0.062, STEEL);
+    prof([[-0.1, -0.045], [-0.055, -0.045], [-0.075, -0.14], [-0.125, -0.135]], 0.036, GRIP);
+    arc(0.024, 0.005, -0.025, -0.058, STEEL, true);
+    mag = mov(new THREE.CylinderGeometry(0.028, 0.028, 0.11, 10).rotateX(Math.PI / 2), lit, 0.05, -0.078); // power cell
+    kid(mag, new THREE.TorusGeometry(0.03, 0.006, 6, 12), METAL, 0, 0, 0.035); kid(mag, new THREE.TorusGeometry(0.03, 0.006, 6, 12), METAL, 0, 0, -0.035);
+    slide = mov(B(0.068, 0.02, 0.05), STEEL, -0.02, 0.058);
   } else {
-    // railgun
-    box(0.06, 0.09, 0.3, 0, 0, -0.02, body);
-    box(0.02, 0.026, 0.62, 0, 0.032, -0.45, STEEL);
-    box(0.02, 0.026, 0.62, 0, -0.032, -0.45, STEEL);
-    box(0.012, 0.03, 0.56, 0, 0, -0.44, lit);
-    for (const z of [-0.24, -0.36, -0.48, -0.6]) { box(0.044, 0.1, 0.03, 0, 0, z, METAL); box(0.048, 0.02, 0.016, 0, 0, z, lit); } // coils
-    box(0.03, 0.11, 0.04, 0, 0, -0.75, METAL);
-    tube(0.02, 0.2, 0, 0.085, -0.02, METAL, 10); // scope
-    tube(0.024, 0.03, 0, 0.085, -0.12, METAL, 10);
-    tube(0.018, 0.004, 0, 0.085, -0.137, lit, 10);
-    box(0.012, 0.03, 0.02, 0, 0.058, 0.03, METAL); box(0.012, 0.03, 0.02, 0, 0.058, -0.07, METAL);
-    stock(0.22);
-    grip(0.08, -0.085);
-    guard(0.02, -0.05);
-    mag = mov(B(0.04, 0.08, 0.1), lit, 0, -0.08, -0.05); // power cell
-    const shell = new THREE.Mesh(B(0.046, 0.03, 0.106), METAL); shell.position.y = -0.03; mag.add(shell);
-    slide = mov(B(0.066, 0.02, 0.05), STEEL, 0, 0.055, 0.02);
+    // Flamethrower: a round fuel tank slung underneath, a thin lance and a wide bell at the end.
+    prof([[-0.12, 0.036], [0.14, 0.036], [0.18, 0.014], [0.14, -0.03], [-0.12, -0.036]], 0.058, METAL);
+    prof([[-0.02, -0.006], [0.13, -0.006], [0.155, 0.012], [0.13, 0.026], [-0.02, 0.026]], 0.064, body, 0.004);
+    tube(0.015, 0.16, 0.5, 0.012, STEEL);
+    tube(0.018, 0.48, 0.6, 0.012, METAL, 0, 0.05, 14);                                                    // the bell
+    tube(0.012, 0.5, 0.602, 0.012, GRIP, 0, 0.042, 14);
+    ring(0.05, 0.006, 0.6, 0.012, lit);                                                                   // pilot ring
+    ball(0.012, 0.52, -0.03, lit);                                                                        // pilot light
+    arc(0.07, 0.008, 0.2, -0.03, STEEL, true, Math.PI * 0.9);                                             // fuel hose
+    prof([[-0.11, 0.03], [-0.3, 0.01], [-0.33, -0.07], [-0.28, -0.07], [-0.11, -0.03]], 0.04, GRIP);
+    prof([[-0.09, -0.03], [-0.045, -0.03], [-0.065, -0.125], [-0.115, -0.12]], 0.036, GRIP);
+    mag = mov(new THREE.SphereGeometry(0.075, 16, 12), body, 0.05, -0.115);                               // the tank
+    kid(mag, new THREE.TorusGeometry(0.076, 0.008, 6, 18).rotateX(Math.PI / 2), STEEL, 0, 0, 0);
+    kid(mag, new THREE.CylinderGeometry(0.02, 0.028, 0.03, 8), STEEL, 0, 0.08, 0);
+    slide = mov(B(0.07, 0.02, 0.05), STEEL, 0.0, 0.046);
   }
   for (const m of mergeParts(parts)) g.add(m);
   g.userData = { mag, slide, magRest: mag.position.clone(), slideRest: slide.position.clone(), id };

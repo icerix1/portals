@@ -298,14 +298,18 @@ npm start
 
 On Render: create a **Web Service** from this repository with root directory `server`, build command `npm install` and start command `node server.js` (or use the `render.yaml` blueprint). The address the game uses is the service URL with `wss://` in front. On the free plan the service sleeps after a while without use, so the first connection can take up to a minute.
 
-## Hand-drawn rendering
+## Inked rendering
 
-The whole game is drawn like a marker sketch on paper. It is on by default and can be switched off in Settings (*Hand-drawn look*).
+The game is drawn like clean inked artwork. It is on by default and can be switched off in Settings (*Hand-drawn look*).
 
-- The 3D scene is rendered normally into a texture, and one more pass (`src/sketch.js`) redraws it: ink outlines wherever depth or colour changes sharply, colours flattened into a few marker tones, hatching instead of smooth shadow, paper grain and a soft vignette.
-- The outlines wobble, and the wobble re-settles six times a second, the way hand-redrawn frames "boil".
-- The interface is paper cards with pen borders that wobble too (an SVG filter), marker colours and handwriting (Caveat Brush and Patrick Hand, both under the Open Font License). Numbers over the picture are white comic lettering with an ink outline.
+- The 3D scene is rendered normally into a multisampled texture, and one more pass (`src/sketch.js`) adds an even dark outline round every shape and along every crease (found from breaks and bends in depth), a lighter line where colour changes sharply on a flat surface, and slightly richer colour with cool shadows.
+- There is deliberately no grain, hatching or moving line: an earlier version had them and it looked dirty and was tiring in a fast game.
+- The interface is paper cards with slightly uneven pen borders, marker colours and handwriting (Caveat Brush and Patrick Hand, both under the Open Font License). Numbers over the picture are white comic lettering with an ink outline.
 - Hits and knock-outs get hand-lettered sound effects in the world: BONK!, POP!, BOOM!, ZAP!, fwip.
+
+## Weapons: one silhouette each
+
+Each gun starts from a side profile, an outline cut out of a slab with bevelled edges, with rings, balls, cones and tubes on top, so it has a real silhouette. Every one has something only it has: the sidearm's bulb of light inside an emitter ring, the pulse rifle's carry handle and vented shroud, the shotgun's twin barrels that flare at the mouth, the launcher's revolving drum and loop stock, the railgun's two prongs with coils round a line of light, and the flamethrower's round tank and wide bell.
 
 ## The look: an orbital station
 

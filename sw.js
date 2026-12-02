@@ -1,7 +1,7 @@
 // Service worker: lets the game be installed and opened without a connection.
 // The network is tried first so a new version always wins when online; the
 // cache is only the fallback.
-const CACHE = 'puffgate-v22';
+const CACHE = 'puffgate-v23';
 const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'src/main.js', 'src/world.js', 'src/portals.js', 'src/bot.js', 'src/fighter.js', 'src/weapons.js', 'src/physics.js', 'src/audio.js', 'src/net.js', 'src/look.js', 'src/sketch.js',

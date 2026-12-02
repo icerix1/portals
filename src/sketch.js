@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 
-// The hand-drawn look. The game is rendered normally into a texture, and one
-// more pass redraws it like a marker sketch on paper:
-//  - ink outlines wherever depth or colour changes sharply, with a wobble
-//    that re-settles a few times a second, the way redrawn frames "boil";
-//  - colours flattened into a few tones, as if filled in with markers;
-//  - hatching instead of smooth shadow in the dark areas;
-//  - paper grain and a soft vignette over everything.
+// The inked look. The game is rendered normally into a texture, and one more
+// pass draws it like clean inked artwork: an even dark outline round every
+// shape and along every crease, and flat, slightly richer colour. No grain,
+// no hatching, nothing that moves: it has to stay easy on the eyes in a
+// fast game.
 const VERT = /* glsl */`
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -34,52 +32,36 @@ vec3 shown(vec2 uv) { // what the eye would see: tone mapped and in display spac
   return gl_FragColor.rgb;
 }
 void main() {
-  // The line wobble: a slow field that jumps to a new shape six times a second.
-  float tick = floor(uTime * 6.0);
+  // A very small, steady unevenness in the line, so it reads as drawn rather
+  // than computed. It does not move: a wobbling picture is tiring to play in.
   vec2 aspect = vec2(uTexel.y / uTexel.x, 1.0);
-  vec2 wob = vec2(noise(vUv * aspect * 34.0 + tick * 7.3), noise(vUv * aspect * 34.0 + 31.0 - tick * 3.1)) - 0.5;
-  vec2 uv = vUv + wob * uTexel * 2.6 * uScale;
-  vec2 px = uTexel * 1.25 * uScale;
+  vec2 wob = vec2(noise(vUv * aspect * 26.0), noise(vUv * aspect * 26.0 + 31.0)) - 0.5;
+  vec2 uv = vUv;
+  vec2 px = uTexel * uScale * (1.0 + 0.5 * wob.x);
 
   vec3 col = shown(uv);
-  // --- outlines ---
+  // --- outlines: where depth breaks (silhouettes) or bends (creases) ---
   float d0 = lin(uv);
   float dl = lin(uv - vec2(px.x, 0.0)), dr = lin(uv + vec2(px.x, 0.0)), du = lin(uv + vec2(0.0, px.y)), dd = lin(uv - vec2(0.0, px.y));
-  float dEdge = (abs(dl + dr - 2.0 * d0) + abs(du + dd - 2.0 * d0)) / d0;
+  float bend = (abs(dl + dr - 2.0 * d0) + abs(du + dd - 2.0 * d0)) / d0;
+  float jump = max(max(abs(dl - d0), abs(dr - d0)), max(abs(du - d0), abs(dd - d0))) / d0;
+  float edge = max(smoothstep(0.012, 0.03, bend), smoothstep(0.03, 0.07, jump));
+  // strong colour changes on a flat surface (painted markings, the panels of a gun) get a lighter line
   float l0 = luma(col);
   float cEdge = abs(luma(shown(uv - vec2(px.x, 0.0))) - luma(shown(uv + vec2(px.x, 0.0)))) + abs(luma(shown(uv + vec2(0.0, px.y))) - luma(shown(uv - vec2(0.0, px.y))));
-  float far = smoothstep(150.0, 60.0, d0); // lines thin out with distance
-  float edge = max(smoothstep(0.02, 0.06, dEdge), smoothstep(0.16, 0.34, cEdge) * 0.8) * (0.35 + 0.65 * far);
-  // the pen is not perfectly even
-  edge *= 0.72 + 0.28 * noise(vUv * aspect * 220.0 + tick);
+  edge = max(edge, smoothstep(0.3, 0.55, cEdge) * 0.45);
+  edge *= mix(0.45, 1.0, smoothstep(140.0, 40.0, d0)); // thinner far away, so the distance stays calm
 
-  // --- marker fill: a few flat tones, keeping the hue ---
-  float steps = 5.0;
-  float q = (floor(l0 * steps) + 0.5) / steps;
-  col = mix(col, col * (q / max(l0, 0.02)), 0.75);
-  // markers are bolder than paint: push the colour a little
-  col = mix(vec3(luma(col)), col, 1.3);
-  col = (col - 0.5) * 1.08 + 0.5;
-  // a little unevenness, like marker on paper
-  col *= 0.95 + 0.07 * noise(vUv * aspect * 9.0);
+  // --- colour: clean and a little richer, the way inked art is coloured ---
+  col = mix(vec3(l0), col, 1.22);
+  col = (col - 0.5) * 1.06 + 0.5;
+  // shadows lean cool instead of going grey
+  col = mix(col, col * vec3(0.9, 0.93, 1.08), smoothstep(0.45, 0.1, l0) * 0.5);
 
-  // --- hatching in the shadows ---
-  vec2 fc = gl_FragCoord.xy / uScale + wob * 3.0;
-  float h1 = smoothstep(0.55, 0.95, sin((fc.x + fc.y) * 0.75) * 0.5 + 0.5);
-  float h2 = smoothstep(0.55, 0.95, sin((fc.x - fc.y) * 0.75) * 0.5 + 0.5);
-  float near = step(d0, uFar * 0.8); // the sky is left clean
-  float dark = smoothstep(0.34, 0.14, l0) * near, darker = smoothstep(0.16, 0.05, l0) * near;
-  col = mix(col, col * 0.62, h1 * dark * 0.8);
-  col = mix(col, col * 0.62, h2 * darker * 0.8);
-
-  // --- paper ---
-  float grain = noise(gl_FragCoord.xy * 0.9) * 0.6 + noise(gl_FragCoord.xy * 0.23) * 0.4;
-  col = mix(col, col * vec3(1.03, 1.0, 0.93), 0.6);
-  col *= 0.93 + 0.09 * grain;
-  col = mix(col, vec3(0.10, 0.09, 0.13), clamp(edge, 0.0, 1.0) * 0.92);
+  col = mix(col, vec3(0.09, 0.09, 0.15), clamp(edge, 0.0, 1.0) * 0.88);
   vec2 v = vUv - 0.5;
-  col *= 1.0 - dot(v, v) * 0.35;
-  gl_FragColor = vec4(col, 1.0);
+  col *= 1.0 - dot(v, v) * 0.22;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
 export class Sketch {
@@ -106,11 +88,12 @@ export class Sketch {
     const r = this.renderer, s = r.getDrawingBufferSize(this.size), u = this.material.uniforms;
     if (!this.rt || this.rt.width !== s.x || this.rt.height !== s.y) {
       if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); }
-      this.rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(s.x, s.y) });
+      // Multisampled, so edges are smooth before the ink goes on.
+      this.rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(s.x, s.y) });
       u.tColor.value = this.rt.texture;
       u.tDepth.value = this.rt.depthTexture;
       u.uTexel.value.set(1 / s.x, 1 / s.y);
-      u.uScale.value = Math.max(1, s.y / 720); // lines keep their weight on sharper screens
+      u.uScale.value = Math.max(1, s.y / 800) * 0.9; // lines keep their weight on sharper screens
     }
     r.setRenderTarget(this.rt);
     r.render(scene, camera);
