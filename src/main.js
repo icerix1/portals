@@ -6,11 +6,12 @@ import { makeFighter, makePaws, paintFighter, animateFighter, holdWeapon } from 
 import { WEAPONS, MELEE, weaponIndex, buildWeapon, newInventory } from './weapons.js';
 import { HX, HY, moveAxis, depenetrate, jetpack } from './physics.js';
 import { net } from './net.js';
-import { TOY } from './look.js';
+import { CLASSIC } from './look.js';
 
-// The toy shop look paints letters on its blocks, so its font has to be ready first.
-document.body.classList.toggle('toy', TOY);
-if (TOY) { try { await document.fonts.load('700 40px Fredoka'); } catch { /* it falls back to another round font */ } }
+// The rounded interface goes with every look but the old one. The arena
+// textures have lettering, so the font has to be ready before they are drawn.
+document.body.classList.toggle('toy', !CLASSIC);
+if (!CLASSIC) { try { await document.fonts.load('700 40px Fredoka'); } catch { /* it falls back to another round font */ } }
 import { initAudio, setVolume, setListener, sfx, sfxAt, music } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -490,7 +491,7 @@ function updatePads(dt) {
 }
 
 // ---------- Bot ----------
-function hurtPlayer(n, from, weaponName = 'Dart Popper', attacker = null) {
+function hurtPlayer(n, from, weaponName = 'Sidearm', attacker = null) {
   if (game.state !== 'playing' || game.phase !== 'fight' || game.tutorial || player.fx.guard > 0 || player.hp <= 0) return;
   player.regenWait = 4;
   if (player.fx.shield > 0) {
@@ -566,7 +567,7 @@ const FOE_LOOKS = [
   { name: 'Grump', fur: '#e5503f', accent: '#ffc23b', style: 'rusher', tweak: { far: 4 }, kill: ['Hmph.', 'Next.', 'Out of my way.'], die: ['Unacceptable.', 'I slipped.'] }, // never backs off
   { name: 'Mochi', fur: '#ff8fb0', accent: '#fff3a0', style: 'sniper', tweak: { near: 18, hops: 0.6 }, kill: ['Sorry!', 'Oops, sorry!', 'Did I do that?'], die: ['Eep!', 'Not the face!'] }, // keeps her distance
   { name: 'Dango', fur: '#6fd08c', accent: '#f6ffb0', style: 'trickster', tweak: { likes: ['launcher', 'shotgun', 'rifle', 'rail'] }, kill: ['Boing!', 'Kaboing.'], die: ['Worth it.', 'Again, again!'] }, // loves the bomb
-  { name: 'Truffle', fur: '#8a5a3c', accent: '#ffd9a0', style: 'rusher', tweak: { speed: 1.25, near: 1.5, far: 3 }, noGuns: true, kill: ['Paws only.', 'Bonk.', 'No toys needed.'], die: ['Fair.', 'Good hit.'] }, // only ever punches
+  { name: 'Truffle', fur: '#8a5a3c', accent: '#ffd9a0', style: 'rusher', tweak: { speed: 1.25, near: 1.5, far: 3 }, noGuns: true, kill: ['Paws only.', 'Bonk.', 'No gadgets needed.'], die: ['Fair.', 'Good hit.'] }, // only ever punches
   { name: 'Pompom', fur: '#b48cff', accent: '#7de3ff', style: 'trickster', tweak: { hops: 0.95 }, kill: ['Wheee!', 'Boop!'], die: ['Whoa.', 'Dizzy...'] }, // never stops hopping
   { name: 'Nugget', fur: '#f2a53a', accent: '#ff6a5a', style: 'rusher', tweak: { speed: 1.3, aim: 1.5 }, kill: ['Too slow!', 'Zoom!'], die: ['Too fast for me.', 'Tripped!'] }, // fast and wild
   { name: 'Biscuit', fur: '#d9c9a8', accent: '#5ad1ff', style: 'sniper', tweak: { aim: 0.6, speed: 0.85 }, kill: ['Called it.', 'Tidy.'], die: ['Rude.', 'I was aiming!'] }, // slow, careful shot
@@ -598,7 +599,7 @@ function setRivals(n) {
   foes.forEach((f, k) => { if (k >= n) { f.alive = false; f.mesh.visible = false; } });
   rivals = foes.slice(0, n);
 }
-const DROP = 9; // how far up the claw lets a plush go
+const DROP = 9; // how far up a fighter is dropped back in from
 const ffaGoal = () => (game.online ? game.netGoal : save.target * 3);
 // One fighter hurts another (never the local player's own shots, see hurtBot).
 function foeAttack(attacker, victim, n, wname) {
@@ -651,7 +652,7 @@ function playerDown(attacker, wname) {
   sfx.death();
   buzz(220);
   if (byBot && !attacker.remote) say(attacker, lookOf(attacker).kill);
-  announce('Fluff everywhere!', byBot ? `${attacker.name} got you · the claw is coming` : 'The claw is coming', 2.4);
+  announce('Fluff everywhere!', byBot ? `${attacker.name} got you · back in 3` : 'Back in 3', 2.4);
   if (game.online) sendDead(net.id, byBot ? attacker.nid : -1, wname); else checkGoal();
 }
 function checkGoal() {
@@ -660,7 +661,7 @@ function checkGoal() {
 }
 function respawnPlayer() {
   const p = spawnPoint();
-  player.pos.set(p[0], HY + 0.01 + DROP, p[1]); // dropped back in by the claw
+  player.pos.set(p[0], HY + 0.01 + DROP, p[1]); // dropped back in from above
   player.vel.set(0, 0, 0);
   player.yaw = Math.atan2(p[0], p[1]); player.pitch = -0.25; player.roll = 0; // facing the middle
   player.hp = 100; player.inPortal = null; player.regenWait = 0; player.jet.fuel = 1;
@@ -669,7 +670,7 @@ function respawnPlayer() {
   env.cloak = 0;
   selectSlot(0, true);
   sfx.pickup();
-  toast('The claw lets go…', 1.2);
+  toast('Dropping back in…', 1.2);
 }
 function updateFfa(dt) {
   // Each bot goes for whoever is closest, with a bias to keep its current target.
@@ -695,7 +696,7 @@ function updateFfa(dt) {
     if (f.deadT <= 0) {
       const p = spawnPoint();
       f.reset(p[0], p[1]);
-      f.pos.y += DROP; // the claw lets go of it
+      f.pos.y += DROP; // dropped back in from above
       f.noGuns = !!lookOf(f).noGuns;
     }
   }
@@ -1073,8 +1074,8 @@ function updateShift(dt) {
     const onMover = (b) => b.mover;
     if (player.inPortal && player.inPortal.box && player.inPortal.box.mover) ejectPlayer();
     myPortals.closeOn(onMover); botPortals.closeOn(onMover);
-    announce('Shelves moving', arena.name, 1.6);
-    feed('Somebody is <b>rearranging the shop</b>', 'evt');
+    announce('Reconfiguring', arena.name, 1.6);
+    feed('The station is <b>reconfiguring</b>', 'evt');
     sfx.shift();
     return;
   }
@@ -1244,7 +1245,7 @@ function endMatch() {
   persist();
   refreshProfile();
   $('over').classList.toggle('won', won);
-  $('over-title').textContent = won ? 'Top shelf!' : 'Back in the bin';
+  $('over-title').textContent = won ? 'Top fluff!' : 'Out of puff';
   $('final').innerHTML = `<span class="you">${game.you}</span><i>:</i><span class="bot">${game.bot}</span>`;
   $('final-sub').textContent = game.online ? `Online · ${rivals.length + 1} fighters · first to ${ffaGoal()}` : game.mode === 'ffa' ? `Free-for-all · ${rivals.length + 1} fighters · ${save.difficulty} bots · first to ${ffaGoal()}` : `Portal Duel · ${save.difficulty} bot · ${game.round} ${game.round === 1 ? 'round' : 'rounds'}`;
   $('st-acc').textContent = stats.shots ? `${Math.round(100 * stats.hits / stats.shots)}%` : '–';
@@ -2286,8 +2287,8 @@ function explode(g) {
     if (mine) {
       const dmg = (WEAPONS[weaponIndex('launcher')].dmg * (1 - db / BLAST) + 12) * (player.fx.quad > 0 ? 2 : 1);
       stats.hits++;
-      hitMarker(hurtBot(dmg, 'Boing Bomb', g.via, f));
-    } else if (thrower) foeAttack(thrower, f, (70 * (1 - db / BLAST) + 8) * thrower.diff.dmg, 'Boing Bomb');
+      hitMarker(hurtBot(dmg, 'Grenade launcher', g.via, f));
+    } else if (thrower) foeAttack(thrower, f, (70 * (1 - db / BLAST) + 8) * thrower.diff.dmg, 'Grenade launcher');
   }
   if (game.phase !== 'fight') return;
   const dp = g.pos.distanceTo(player.pos);
@@ -2299,7 +2300,7 @@ function explode(g) {
     player.vel.addScaledVector(push.normalize(), 13 * f);
     player.onGround = false;
     // A grenade thrown by an online opponent is only shown here; their game decides its damage.
-    if (g.owner !== 'ghost') hurtPlayer(mine || !thrower ? 32 * f : (70 * f + 8) * thrower.diff.dmg * (thrower.fx.quad > 0 ? 2 : 1), g.pos, 'Boing Bomb', thrower);
+    if (g.owner !== 'ghost') hurtPlayer(mine || !thrower ? 32 * f : (70 * f + 8) * thrower.diff.dmg * (thrower.fx.quad > 0 ? 2 : 1), g.pos, 'Grenade launcher', thrower);
   }
 }
 const _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(), _g3 = new THREE.Vector3();
@@ -2986,7 +2987,7 @@ function onNet(m) {
     }
   } else if (m.t === 'hit') {
     if (!fighting || !Number.isFinite(m.n) || m.n <= 0) return;
-    const n = Math.min(m.n, 250), w = String(m.w || 'Dart Popper').slice(0, 24);
+    const n = Math.min(m.n, 250), w = String(m.w || 'Sidearm').slice(0, 24);
     const attacker = foeById(Number.isInteger(m.a) ? m.a : from);
     if (m.v === net.id) hurtPlayer(n, attacker ? attacker.pos : player.pos, w, attacker);
     else {
@@ -2997,7 +2998,7 @@ function onNet(m) {
     // Only whoever runs the victim may announce it.
     const v = foeById(m.v);
     if (!Number.isInteger(m.v) || !Number.isInteger(m.by) || !(m.v === from || (from === 0 && v && v.isBot))) return;
-    applyDead(m.v, m.by, String(m.w || 'Dart Popper').slice(0, 24));
+    applyDead(m.v, m.by, String(m.w || 'Sidearm').slice(0, 24));
   } else if (m.t === 'f') {
     // Someone fired: sound and tracers only.
     if (!sender) return;

@@ -135,12 +135,12 @@ Each arena has five weapon pads at fixed places; pads refill about 14 seconds af
 
 | Weapon | Notes |
 | --- | --- |
-| Dart Popper | Always carried. Endless spare ammo |
-| Marble Rattler | Automatic and steady |
-| Confetti Cannon | Loads shell by shell |
-| Boing Bomb | Grenades bounce and go through portals; the blast also throws you |
-| Pencil Sniper | One heavy, precise shot |
-| Bubble Blaster | Short range and wide: hard to miss with |
+| Sidearm | Always carried. Endless spare ammo |
+| Pulse rifle | Automatic and steady |
+| Shotgun | Loads shell by shell |
+| Grenade launcher | Grenades bounce and go through portals; the blast also throws you |
+| Railgun | One heavy, precise shot |
+| Flamethrower | Short range and wide: hard to miss with |
 
 Holding fire keeps any of them shooting.
 
@@ -296,20 +296,18 @@ npm start
 
 On Render: create a **Web Service** from this repository with root directory `server`, build command `npm install` and start command `node server.js` (or use the `render.yaml` blueprint). The address the game uses is the service URL with `wss://` in front. On the free plan the service sleeps after a while without use, so the first connection can take up to a minute.
 
-## The look: a toy shop at night
+## The look: an orbital station
 
-Puffgate is about plushies that got out of the claw machine after closing time and fight over who gets the top shelf. Everything is drawn to fit that:
+The arenas are the decks of a bright station in orbit, with the planet outside.
 
-- **Arenas**: alphabet blocks (one of them put back upside down), taped cardboard boxes with a crooked price sticker, painted shelves, stacks of plastic rings for the dive towers, wooden train carriages for the pieces that move, floorboards and star wallpaper, under warm lamps. Nothing glows except portals and pickups.
-- **Weapons** are toys in bright plastic: the Dart Popper, the Marble Rattler, the Confetti Cannon, the Boing Bomb, the Pencil Sniper and the Bubble Blaster. Bare hands are Paws.
-- **Sounds** are pops, squeaks, boings and the hiss of something deflating.
+- **Surfaces** are flat painted panels with seams, bolts and stencilled markings instead of glowing grids. Every kind of structure has its own colour so the arena reads at a glance: teal pillars with sector codes, yellow cargo crates, pale perforated catwalks, loud dive towers marked DIVE and JUMP, and dark moving parts with a band of chevrons. Floor markings are painted lines. Only portals and pickups glow.
+- **Two decks**: Grid is the day side (cool light, a blue planet, orange trim); Stacks is the night side (warm light, an amber planet, violet pillars, pink trim).
 - **Portals** have a pair of eyes on top that follow you and blink.
-- **The rivals** each have a way of fighting and things to say: Grump never backs off, Mochi keeps her distance and apologises, Truffle only ever punches, Nugget is fast and wild, Biscuit takes slow careful shots. A fighter that is nearly out of stuffing narrows its eyes.
-- **Coming back**: a fallen plush is dropped back in from above, the way the claw lets go.
-- **Words**: Stuffed!, Unstuffed., Fluff everywhere!, Top shelf!, Back in the bin.
-- **Interface**: rounded tiles in the Fredoka typeface, without the section letters and decorative labels it used to have. Health is called Fluff.
+- **The rivals** each have a way of fighting and things to say: Grump never backs off, Mochi keeps her distance and apologises, Truffle only ever punches, Nugget is fast and wild, Biscuit takes slow careful shots. A fighter that is nearly out of fluff narrows its eyes.
+- **Coming back**: a fallen fighter is dropped back in from above.
+- **Interface**: rounded tiles in the Fredoka typeface, without section letters or decorative labels. Health is called Fluff.
 
-The old neon look is still there behind `?classic` in the address. Random events are now off unless you turn them on.
+The old neon look is behind `?classic` in the address. Random events are off unless you turn them on.
 
 ## Analytics
 

@@ -699,3 +699,6 @@ body.toy .logo b { font-style: normal; letter-spacing: 0.01em; }
 body.toy .gate-box h1 { font-style: normal; letter-spacing: 0.01em; }
 body.toy .cap { letter-spacing: 0.03em; text-transform: none; font-size: 13px; }
 body.toy #over-title { font-style: normal; text-transform: none; letter-spacing: 0; }
+
+/* small HUD labels stay readable over bright floors */
+body.toy #vitals .cap, body.toy #jet span, body.toy #speed span, body.toy #ammo-box .cap, body.toy #bot-bar span, body.toy .pd, body.toy #portal-state .cap { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); color: var(--ink); }

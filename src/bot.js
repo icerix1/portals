@@ -624,7 +624,7 @@ export class Bot {
         this.meleeCd = this.noGuns ? 0.6 : 1.1;
         this.ctx.burst(_a.copy(this.pos).lerp(player.pos, 0.6), 0xffffff, 14, 4);
         sfxAt('punch', this.pos);
-        this.ctx.damage(this, player, (this.noGuns ? 48 : 30) * this.diff.dmg * (this.fx.quad > 0 ? 2 : 1), 'Paws');
+        this.ctx.damage(this, player, (this.noGuns ? 48 : 30) * this.diff.dmg * (this.fx.quad > 0 ? 2 : 1), 'Fists');
       }
     }
 

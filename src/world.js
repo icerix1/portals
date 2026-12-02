@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TOY } from './look.js';
+import { TOY, STATION } from './look.js';
 
 // Half the arena side (playable area: -ARENA..ARENA on X and Z).
 export const ARENA = 52;
@@ -59,7 +59,7 @@ const THEMES = [
 // The toy shop at night: painted wood, cardboard and plastic under warm lamps.
 // Nothing glows here except portals and pickups.
 const TOY_THEME = {
-  toy: true,
+  toy: true, plain: true,
   skyTop: 0x080b24, skyHorizon: 0x2b2452, planet: 0xfff0c8, glow: 0xffd9a0, fog: 0x171a3c,
   hemiSky: 0xaab4f0, hemiGround: 0x5a3f2c, sun: 0xdfe6ff, lamps: [0xffb86b, 0xffd08a],
   kinds: {
@@ -67,6 +67,25 @@ const TOY_THEME = {
     deck: { line: '#f3ead8' }, tower: { line: '#f3ead8' }, shift: { line: '#f3ead8' },
   },
 };
+// The orbital station: bright composite panels, a colour for each kind of
+// structure, stencilled markings, and the planet outside. Painted lines, not
+// neon; only portals and pickups glow.
+const STATION_THEMES = [
+  { // Grid: day side
+    station: true, plain: true,
+    skyTop: 0x030614, skyHorizon: 0x16356e, planet: 0x8fc6ff, glow: 0x9fe0ff, fog: 0x0d1630,
+    hemiSky: 0xe6eeff, hemiGround: 0x6d778c, sun: 0xfff6e6, lamps: [0xcfeaff, 0xfff0d6],
+    pal: { floor: '#7f8999', wall: '#cfd5df', block: '#1f7a84', cover: '#f0b429', deck: '#eef1f5', tower: '#ff6b4a', shift: '#343b4a', trim: '#ff7a3d', ink: '#1c2330' },
+    kinds: { floor: { line: '#ffffff' }, wall: { line: '#ffffff' }, block: { line: '#ffffff' }, cover: { line: '#ffffff' }, deck: { line: '#ffffff' }, tower: { line: '#ffffff' }, shift: { line: '#ffffff' } },
+  },
+  { // Stacks: night side, warmer
+    station: true, plain: true,
+    skyTop: 0x0a0514, skyHorizon: 0x4a2350, planet: 0xffc59a, glow: 0xffd0a8, fog: 0x1a1226,
+    hemiSky: 0xffe9dc, hemiGround: 0x7a6a78, sun: 0xffe6cf, lamps: [0xffd9b8, 0xd6e6ff],
+    pal: { floor: '#7c7286', wall: '#d6cdcc', block: '#5a4a9c', cover: '#3fb7a4', deck: '#f3eee8', tower: '#f2b632', shift: '#3a3442', trim: '#ff5d7a', ink: '#241c2e' },
+    kinds: { floor: { line: '#ffffff' }, wall: { line: '#ffffff' }, block: { line: '#ffffff' }, cover: { line: '#ffffff' }, deck: { line: '#ffffff' }, tower: { line: '#ffffff' }, shift: { line: '#ffffff' } },
+  },
+];
 let theme = THEMES[0];
 
 function canvas(size) {
@@ -252,10 +271,96 @@ function toyTexture(kind) {
   return tex;
 }
 
+// ---------- Orbital station surfaces ----------
+// Flat painted panels with seams, bolts and stencils. Every kind of structure
+// has its own colour, so the arena can be read at a glance.
+function shade(hex, k) { // lighter (k > 0) or darker (k < 0)
+  const c = new THREE.Color(hex);
+  if (k > 0) c.lerp(new THREE.Color(0xffffff), k); else c.multiplyScalar(1 + k);
+  return `#${c.getHexString()}`;
+}
+function stationTexture(kind, pal, n) {
+  const S = 512;
+  const [c, g] = canvas(S);
+  const base = pal[kind], ink = pal.ink, trim = pal.trim;
+  let span = 4;
+  const seam = (x, y, w, h) => { g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x + (w > h ? 0 : w), y + (w > h ? h : 0), w > h ? w : 2, w > h ? 2 : h); };
+  const bolts = (pts) => { for (const [x, y] of pts) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.arc(x, y, 5, 0, 6.283); g.fill(); g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(x - 1, y - 1, 2.2, 0, 6.283); g.fill(); } };
+  const stencil = (text, x, y, size, col = ink, rot = 0) => { g.save(); g.translate(x, y); g.rotate(rot); g.fillStyle = col; g.font = `700 ${size}px Fredoka, "Arial Rounded MT Bold", Arial, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(text, 0, 0); g.restore(); };
+  g.fillStyle = base; g.fillRect(0, 0, S, S);
+  // a little wear, so the paint is not perfectly flat
+  for (let i = 0; i < 500; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.035)'; g.fillRect(Math.random() * S, Math.random() * S, 2 + Math.random() * 8, 1 + Math.random() * 2); }
+  if (kind === 'floor') {
+    // Deck plates, two metres across, with one marked bay.
+    for (const v of [0, 256]) { seam(v, 0, 4, S); seam(0, v, S, 4); }
+    g.fillStyle = shade(base, -0.06); g.fillRect(260, 4, 252, 252);
+    for (let y = 290; y < 500; y += 22) for (let x = 34; x < 240; x += 22) { g.fillStyle = 'rgba(0,0,0,0.12)'; g.beginPath(); g.arc(x, y, 3, 0, 6.283); g.fill(); } // grip dots
+    g.strokeStyle = trim; g.lineWidth = 6; g.beginPath(); g.moveTo(282, 60); g.lineTo(282, 26); g.lineTo(316, 26); g.stroke();
+    stencil(`0${n + 1}`, 300, 216, 40, shade(base, -0.35));
+    bolts([[18, 18], [238, 18], [18, 238], [238, 238], [274, 274], [494, 274], [274, 494], [494, 494]]);
+  } else if (kind === 'wall') {
+    // Tall hull panels with a coloured band at shoulder height and a vent.
+    for (const v of [0, 256]) seam(v, 0, 4, S);
+    seam(0, 0, S, 4); seam(0, 330, S, 3);
+    g.fillStyle = trim; g.fillRect(0, 372, S, 26);
+    g.fillStyle = ink; g.fillRect(0, 398, S, 6);
+    for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(300, 70 + k * 18, 150, 8); }
+    stencil(n ? 'DECK B' : 'DECK A', 34, 96, 44, shade(base, -0.4));
+    stencil('KEEP CLEAR OF PORTALS', 34, 142, 15, shade(base, -0.4));
+    bolts([[20, 22], [236, 22], [276, 22], [492, 22], [20, 310], [236, 310], [276, 310], [492, 310]]);
+  } else if (kind === 'block') {
+    // Structural pillars: a strong colour with a white sector code.
+    for (const v of [0, 256]) { seam(v, 0, 4, S); seam(0, v, S, 4); }
+    g.fillStyle = shade(base, 0.12); g.fillRect(24, 24, 208, 208); g.fillRect(280, 280, 208, 208);
+    stencil('A1', 52, 132, 96, '#ffffff'); stencil('C3', 306, 388, 96, '#ffffff');
+    g.fillStyle = '#ffffff'; g.fillRect(280, 60, 150, 10); g.fillRect(280, 84, 90, 10); g.fillRect(40, 330, 150, 10); g.fillRect(40, 354, 60, 10);
+    bolts([[18, 18], [238, 18], [18, 238], [238, 238], [274, 274], [494, 274], [274, 494], [494, 494]]);
+  } else if (kind === 'cover') {
+    // Cargo crates with straps and a label.
+    span = 2;
+    g.strokeStyle = shade(base, -0.3); g.lineWidth = 10; g.strokeRect(5, 5, S - 10, S - 10);
+    g.fillStyle = shade(base, -0.14); g.fillRect(0, 150, S, 34); g.fillRect(0, 330, S, 34); // straps
+    g.fillStyle = '#ffffff'; g.fillRect(52, 214, 190, 92);
+    stencil('CARGO', 68, 246, 34, ink); stencil('handle with paws', 68, 284, 17, ink);
+    g.fillStyle = ink; for (let k = 0; k < 9; k++) g.fillRect(300 + k * 16, 216, k % 3 ? 5 : 10, 88); // a bar code
+    bolts([[30, 30], [S - 30, 30], [30, S - 30], [S - 30, S - 30]]);
+  } else if (kind === 'deck') {
+    // Catwalks: pale perforated plate with a coloured edge.
+    span = 2;
+    for (let y = 60; y < S - 40; y += 34) for (let x = 40 + ((y / 34) % 2) * 17; x < S - 30; x += 34) { g.fillStyle = 'rgba(0,0,0,0.16)'; g.beginPath(); g.arc(x, y, 7, 0, 6.283); g.fill(); }
+    g.fillStyle = trim; g.fillRect(0, 0, S, 22); g.fillRect(0, S - 22, S, 22);
+    g.fillStyle = ink; g.fillRect(0, 22, S, 5); g.fillRect(0, S - 27, S, 5);
+  } else if (kind === 'tower') {
+    // The dive towers: stacked modules, numbered, in the loudest colour.
+    span = 2;
+    seam(0, 0, S, 5); seam(0, 250, S, 5);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 96, S, 60); g.fillRect(0, 352, S, 60);
+    stencil('DIVE', 28, 127, 46, base); stencil('JUMP', 28, 383, 46, base);
+    g.fillStyle = base; for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(300 + k * 40, 108); g.lineTo(322 + k * 40, 126); g.lineTo(300 + k * 40, 144); g.closePath(); g.fill(); g.beginPath(); g.moveTo(300 + k * 40, 364); g.lineTo(322 + k * 40, 382); g.lineTo(300 + k * 40, 400); g.closePath(); g.fill(); }
+  } else {
+    // The parts that move: dark, with a band of chevrons.
+    span = 2;
+    g.fillStyle = trim; g.fillRect(0, 210, S, 92);
+    g.fillStyle = base; for (let x = -40; x < S + 40; x += 92) { g.beginPath(); g.moveTo(x, 210); g.lineTo(x + 46, 256); g.lineTo(x, 302); g.lineTo(x + 30, 302); g.lineTo(x + 76, 256); g.lineTo(x + 30, 210); g.closePath(); g.fill(); }
+    stencil('MOVING PART', 30, 110, 34, shade(base, 0.5));
+    bolts([[26, 26], [S - 26, 26], [26, S - 26], [S - 26, S - 26]]);
+    g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 6; g.strokeRect(4, 4, S - 8, S - 8);
+  }
+  const tex = toTexture(c);
+  tex.repeat.set(2 / span, 2 / span);
+  return tex;
+}
+
 const matCache = {};
 function material(kind) {
-  const key = `${THEMES.indexOf(theme)}/${kind}`;
+  const key = `${theme.station ? `s${STATION_THEMES.indexOf(theme)}` : THEMES.indexOf(theme)}/${kind}`;
   if (matCache[key]) return matCache[key];
+  if (theme.station) {
+    const map = stationTexture(kind, theme.pal, STATION_THEMES.indexOf(theme));
+    matCache[key] = low ? new THREE.MeshLambertMaterial({ map })
+      : new THREE.MeshStandardMaterial({ map, roughness: kind === 'floor' ? 0.5 : 0.7, metalness: kind === 'shift' ? 0.3 : 0.08 });
+    return matCache[key];
+  }
   if (theme.toy) {
     const map = toyTexture(kind), plastic = kind === 'tower';
     matCache[key] = low ? new THREE.MeshLambertMaterial({ map })
@@ -291,7 +396,7 @@ function addBox(x0, y0, z0, x1, y1, z1, kind, extra = {}) {
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   mesh.receiveShadow = true;
   mesh.castShadow = !extra.floor;
-  if (!extra.floor && !theme.toy) {
+  if (!extra.floor && !theme.plain) {
     // A thin glowing outline along every edge.
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMaterial(theme.kinds[kind].line)));
   }
@@ -612,7 +717,7 @@ function buildDecor() {
   // A glowing rail along the top of the outer walls, and one at their foot.
   const railMat = new THREE.MeshBasicMaterial({ color: line });
   const A = ARENA;
-  for (const [w, d, x, z] of theme.toy ? [] : [[A * 2, 0.16, 0, -A + 0.08], [A * 2, 0.16, 0, A - 0.08], [0.16, A * 2, -A + 0.08, 0], [0.16, A * 2, A - 0.08, 0]]) {
+  for (const [w, d, x, z] of theme.plain ? [] : [[A * 2, 0.16, 0, -A + 0.08], [A * 2, 0.16, 0, A - 0.08], [0.16, A * 2, -A + 0.08, 0], [0.16, A * 2, A - 0.08, 0]]) {
     const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), railMat);
     top.position.set(x, 9.02, z);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), railMat);
@@ -629,7 +734,7 @@ function buildDecor() {
     decor.add(bulb);
     if (!theme.toy) decor.add(mast);
   }
-  decor.add(floorDecal(theme.toy ? '#f6ecd6' : `#${new THREE.Color(theme.glow).getHexString()}`, !!theme.toy));
+  decor.add(floorDecal(theme.station ? '#ffffff' : theme.toy ? '#f6ecd6' : `#${new THREE.Color(theme.glow).getHexString()}`, !!theme.plain));
   decor.add(skyline(`#${new THREE.Color(theme.glow).getHexString()}`, !!theme.toy));
 }
 
@@ -706,7 +811,7 @@ export function loadArena(i) {
   arena.index = i;
   arena.name = ARENAS[i].name;
   arena.shift = 0;
-  theme = TOY ? TOY_THEME : THEMES[i % THEMES.length];
+  theme = STATION ? STATION_THEMES[i % STATION_THEMES.length] : TOY ? TOY_THEME : THEMES[i % THEMES.length];
   ARENAS[i].build();
   mergeStatics();
   arena.pads = arena.pads.map((p) => ({ ...p, p: [p.p[0] * K, p.p[1], p.p[2] * K] }));
