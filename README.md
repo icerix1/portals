@@ -91,7 +91,7 @@ Settings, the character and the win/loss record are kept in the browser's local 
 ## How a match works
 
 - Rounds start with a short countdown; a round ends when either fighter drops to zero health.
-- The arenas are 104 m across and take turns, one per round: **Grid** (flat, with pillars and long walls) and **Stacks** (a stepped tower and corner terraces).
+- The arenas are 104 m across and take turns, one per round. Neither is symmetric; each is a handful of places with their own character. **Hangar**: a cargo bay of crates and narrow lanes in the west, an L-shaped catwalk overhead with a lift under its corner, an open launch deck under the big dive tower in the east, a chicane of two walls in the north-east and a balcony in the south-east. **Atrium**: a stepped platform off-centre with a lift on top and the dive tower's board reaching it, a raised gallery along the east wall with stairs and a bridge across, and a trench between two low walls in the north.
 - After each round a slow-motion replay shows the last seconds from a camera beside the loser. It can be skipped.
 - A round that passes 100 seconds goes to sudden death: both fighters drop to 1 health.
 - The HUD has a radar (the bot only shows while it sees you or has just fired), a feed of pickups and kills, and a results screen with match stats.
@@ -207,7 +207,7 @@ Speed goes through a portal exactly as it came in, turned to face out of the exi
 - A floor portal under a ceiling portal is an endless fall that keeps building speed (up to 58 m/s); move one of the two to a wall to launch.
 - In the air, steering only adds speed in the direction you push; it never takes momentum away. Pushing against your flight brakes it gently.
 - Landing faster than you can run makes you slide and lose the extra speed gradually; jump again straight away and you keep nearly all of it.
-- Each arena has two big **dive towers** against the middle of the side walls, in their own bright colour: three jetpack-high steps up to 10 m, with a long diving board at 6.8 m reaching towards the centre. In Stacks the boards lead onto the bridges, making a high road to the middle; Grid has two smaller towers in its free corners as well. The outer walls are 16 m tall, so portals can go high up.
+- Each arena has one big **dive tower** in the accent colour against a side wall: three jetpack-high steps up to 10 m, with a long diving board at 6.8 m. In the Atrium the board reaches the stepped platform. There are smaller towers in some corners, and the outer walls are 16 m tall, so portals can go high up.
 - A speed readout appears and the view widens once you go fast.
 - Each portal shows the other side in real time.
 - You keep your velocity and your view carries through, so falling into a floor portal can launch you out of a wall.
@@ -215,7 +215,7 @@ Speed goes through a portal exactly as it came in, turned to face out of the exi
 
 ## Look
 
-- Each arena has its own palette, sky and lighting: Grid is a cool night, Stacks a warm dusk.
+- Each arena has its own palette, sky and lighting: Hangar is the day side, Atrium the night side.
 - Surfaces are bevelled panels with glowing seams and outlines; the pieces that move wear hazard stripes.
 - A gradient sky with twinkling stars and a large planet, a skyline of lit towers beyond the walls, floor markings, drifting dust and corner light masts.
 - Three quality levels (Settings): Low uses cheap materials, half-resolution portal views and no antialiasing; Medium adds the full materials; High adds real-time shadows and sharper rendering. Phones start on Low, computers on High.
@@ -300,10 +300,10 @@ On Render: create a **Web Service** from this repository with root directory `se
 
 The arenas are the decks of a bright station in orbit, with the planet outside.
 
-- **Restraint**: each deck is neutral greys plus one accent colour (orange on Grid, pink on Stacks), kept for what matters: the dive towers, the moving parts and one stripe round the hull.
+- **Restraint**: each deck is neutral greys plus one accent colour (orange in the Hangar, pink in the Atrium), kept for what matters: the dive towers, the moving parts and one stripe round the hull.
 - **Surfaces** are flat painted panels with seams and bolts and no lettering, so nothing repeats. The signs are placed by hand and appear once: a bay letter high on each wall, a number on the floor at each end.
 - **Grounding**: every box is shaded darker towards its foot and casts a soft contact shadow on the floor, painted from the layout when the arena loads.
-- **Outside**: the planet, stars and two solar wings on a truss.
+- **Overhead and outside**: two trusses with work lamps span each deck, conduits run along two of the walls, and beyond them are the planet, stars and two solar wings.
 - **Weapons** are one family: a pale shell, dark grips, and each weapon's colour on its panels.
 - **Interface**: rounded tiles in the Fredoka typeface and as few words as possible; the bars and tiles are not labelled.
 - **Portals** have a pair of eyes on top that follow you and blink.

@@ -73,14 +73,14 @@ const TOY_THEME = {
 // texture would repeat it everywhere); the few signs are placed by hand in
 // buildDecor. Only portals and pickups glow.
 const STATION_THEMES = [
-  { // Grid: day side
+  { // Hangar: day side
     station: true, plain: true,
     skyTop: 0x030614, skyHorizon: 0x16356e, planet: 0x8fc6ff, glow: 0x9fe0ff, fog: 0x0d1630,
     hemiSky: 0xe6eeff, hemiGround: 0x6d778c, sun: 0xfff6e6, lamps: [0xcfeaff, 0xfff0d6],
     pal: { floor: '#727c8c', wall: '#c8ced8', block: '#2a3446', cover: '#b4ada2', deck: '#e6e9ee', tower: '#ff6a36', shift: '#2a3446', trim: '#ff6a36', ink: '#1c2330' },
     kinds: { floor: { line: '#ffffff' }, wall: { line: '#ffffff' }, block: { line: '#ffffff' }, cover: { line: '#ffffff' }, deck: { line: '#ffffff' }, tower: { line: '#ffffff' }, shift: { line: '#ffffff' } },
   },
-  { // Stacks: night side, warmer
+  { // Atrium: night side, warmer
     station: true, plain: true,
     skyTop: 0x0a0514, skyHorizon: 0x4a2350, planet: 0xffc59a, glow: 0xffd0a8, fog: 0x1a1226,
     hemiSky: 0xffe9dc, hemiGround: 0x7a6a78, sun: 0xffe6cf, lamps: [0xffd9b8, 0xd6e6ff],
@@ -492,80 +492,101 @@ function cornerTower(s) {
   box(23.6, 22.9, 6.8);
   box(25.6, 25.3, 10.2);
 }
+// The two decks. Neither is symmetric: each is a handful of places with a
+// character of their own, so a fight feels different depending on where it
+// happens. Coordinates are in layout units (the arena is -28..28).
+const cover = (x0, z0, x1, z1, h = 1.2) => B(x0, 0, z0, x1, h, z1, 'cover');
 const ARENAS = [
   {
-    name: 'Grid',
+    // Hangar. West: a cargo bay, crates of every size and narrow lanes.
+    // Middle: an L-shaped catwalk overhead and a lift under its corner.
+    // East: an open launch deck under the big dive tower, long lines of sight.
+    // North-east: a chicane of two walls. South-east: a balcony.
+    name: 'Hangar',
     build() {
       shell();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(sx * 9 - 1.5, 0, sz * 9 - 1.5, sx * 9 + 1.5, 5, sz * 9 + 1.5, 'block');
-      // Two long walls slide, two stay.
-      M(-21, 0, -15, -10, 4.5, -14, 6, 0, 0);
-      M(10, 0, 14, 21, 4.5, 15, -6, 0, 0);
-      B(-15, 0, 8, -14, 4.5, 19, 'block');
-      B(14, 0, -19, 15, 4.5, -8, 'block');
-      // Four covers grow into walls tall enough for portals; four stay low.
-      for (const [x, z] of [[0, -15], [0, 15], [-17, 0], [17, 0]]) M(x - 1.2, -2, z - 1.2, x + 1.2, 1.2, z + 1.2, 0, 2, 0);
-      for (const [x, z] of [[-6, 20], [6, -20], [20, 6], [-20, -6]]) B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
-      // The central platform rises, taking its weapon with it.
-      const centre = M(-3, -2, -3, 3, 1, 3, 0, 2, 0);
-      // Overhead slabs between the pillars: their undersides are the ceilings.
-      B(-7.5, 5, -10.5, 7.5, 5.6, -7.5, 'deck');
-      B(-7.5, 5, 7.5, 7.5, 5.6, 10.5, 'deck');
-      // High platforms in two corners.
-      B(20, 0, 20, 28, 3.2, 28, 'deck');
-      B(-28, 0, -28, -20, 3.2, -20, 'deck');
-      // Two dive towers with boards at the sides, two smaller ones in the free corners.
-      for (const s of [-1, 1]) { tower(s); cornerTower(s); }
-      arena.spawn = { player: [0, 22], bot: [0, -22] };
+      // --- cargo bay ---
+      cover(-26, -7, -22, -3, 2.4); cover(-22, -6, -19, -3);
+      cover(-25, 2, -21, 6); cover(-18, -1, -15, 3, 2.4);
+      cover(-21, 9, -17, 12); cover(-27, 13, -23.5, 17, 3.6);
+      cover(-16.5, -12, -13.5, -8.5); cover(-24, -15, -20, -12, 2.4);
+      cover(-19, 15, -16, 18, 2.4);
+      // the bay is walled off from the middle, with a gap to slip through
+      B(-12, 0, -11, -11, 4.5, -1, 'block');
+      B(-12, 0, 3, -11, 4.5, 12, 'block');
+      // --- the catwalk: an L, five metres up, on three legs ---
+      B(-11, 5, -2, 6, 5.6, 1, 'deck');
+      B(3, 5, 1, 6, 5.6, 14, 'deck');
+      B(-10.5, 0, -1.5, -8.5, 5, 0.5, 'block');
+      B(3.5, 0, -1.5, 5.5, 5, 0.5, 'block');
+      B(3.5, 0, 11.5, 5.5, 5, 13.5, 'block');
+      // the lift in the crook of the L rises, taking its weapon with it
+      const lift = M(-4.5, -2, 4.5, 0.5, 1, 9.5, 0, 2, 0);
+      // --- the chicane ---
+      B(8, 0, -25, 9, 4.5, -13, 'block');
+      B(14, 0, -28, 15, 4.5, -17, 'block');
+      // --- launch deck: open floor, the tower, and one wall that slides ---
+      tower(1, 13);
+      M(16, 0, 7, 17, 4.5, 16, -5, 0, 0);
+      cover(21, -11, 23.4, -8.6); cover(11, -4, 13.4, -1.6);
+      // --- balcony, with a step up to it ---
+      B(18, 0, 19, 28, 3.2, 28, 'deck');
+      cover(15, 21, 18, 26, 1.6);
+      // --- the rest: a sliding wall in the north-west, two covers that grow, small towers in two corners ---
+      M(-21, 0, -19, -12, 4.5, -18, 5, 0, 0);
+      M(6.8, -2, -8.2, 9.2, 1.2, -5.8, 0, 2, 0);
+      M(-7.2, -2, 15.8, -4.8, 1.2, 18.2, 0, 2, 0);
+      cover(-3.2, -13.2, -0.8, -10.8); cover(9, 19.5, 11.4, 21.9);
+      cornerTower(-1); cornerTower(1);
+      arena.spawn = { player: [0, 23], bot: [0, -22] };
       arena.pads = [
-        // five weapons, each at its own spot
-        { kind: 'rifle', p: [-22, 0, 10] },
-        { kind: 'shotgun', p: [22, 0, 10] }, { kind: 'flamer', p: [-22, 0, -10] },
-        { kind: 'launcher', p: [0, 1, 0], on: centre },
-        { kind: 'rail', p: [24, 3.2, 24] },
-        { kind: 'power', p: [5, 0, 9] }, { kind: 'power', p: [-5, 0, -9] },
-        { kind: 'ability', p: [14, 0, 22] }, { kind: 'ability', p: [-14, 0, -22] }, { kind: 'ability', p: [12, 0, 0] },
+        { kind: 'rifle', p: [-19.5, 0, -8.5] }, { kind: 'flamer', p: [-23, 0, 9.5] },
+        { kind: 'shotgun', p: [11.5, 0, -20] }, { kind: 'launcher', p: [-2, 1, 7], on: lift },
+        { kind: 'rail', p: [23, 3.2, 23.5] },
+        { kind: 'power', p: [17, 0, -11] }, { kind: 'power', p: [-14.5, 0, 20] },
+        { kind: 'ability', p: [-25, 0, -19] }, { kind: 'ability', p: [7, 0, 17] }, { kind: 'ability', p: [-6, 0, -8] },
       ];
     },
   },
   {
-    // A stepped tower in the middle and terraces in two corners: more height
-    // to fight over, more floors and ceilings for portals.
-    name: 'Stacks',
+    // Atrium. A stepped platform sits off-centre to the west, with a lift on
+    // top and the dive tower's board reaching it. Along the east wall runs a
+    // raised gallery with stairs at its south end and a bridge across to the
+    // platform. The north is a trench between two low walls.
+    name: 'Atrium',
     build() {
       shell();
-      B(-7, 0, -7, 7, 1.2, 7, 'deck');
-      B(-4.5, 0, -4.5, 4.5, 2.4, 4.5, 'deck');
-      const top = M(-2, -2, -2, 2, 3.6, 2, 0, 2, 0);
-      // Corner terraces with steps up to them.
-      B(18, 0, 18, 28, 3.2, 28, 'deck');
-      B(14, 0, 20, 18, 1.1, 26, 'cover');
-      B(16, 0, 20, 18, 2.2, 26, 'cover');
-      B(-28, 0, -28, -18, 3.2, -18, 'deck');
-      B(-18, 0, -26, -14, 1.1, -20, 'cover');
-      B(-18, 0, -26, -16, 2.2, -20, 'cover');
-      // Tall pillars in the other corners.
+      // --- the stepped platform ---
+      B(-13, 0, -7, 1, 1.2, 7, 'deck');
+      B(-10.5, 0, -4.5, -1.5, 2.4, 4.5, 'deck');
+      const top = M(-8, -2, -2, -4, 3.6, 2, 0, 2, 0);
+      tower(-1, 13);
+      // --- the gallery ---
+      B(20, 0, -20, 28, 3.2, 12, 'deck');
+      cover(20, 12, 28, 15, 2.1); cover(20, 15, 28, 18, 1.05);
+      // a bridge from the gallery to the platform, on one leg
+      B(1, 5.4, -1.5, 20, 6, 1.5, 'deck');
+      B(9, 0, -1, 11, 5.4, 1, 'block');
+      // --- the trench ---
+      B(-14, 0, -17, 6, 2.4, -16, 'block');
+      B(4, 0, -21, 16, 2.4, -20, 'block');
+      // --- tall pillars, sliding walls, covers that grow ---
       B(-22, 0, 16, -18, 6, 20, 'block');
-      B(18, 0, -20, 22, 6, -16, 'block');
-      // Side walls that slide along the arena.
-      M(-17, 0, -8, -16, 4.5, 4, 0, 0, 8);
-      M(16, 0, -4, 17, 4.5, 8, 0, 0, -8);
-      // Bridges overhead.
-      B(-15, 5.4, -1.5, -4.5, 6, 1.5, 'deck');
-      B(4.5, 5.4, -1.5, 15, 6, 1.5, 'deck');
-      for (const [x, z] of [[-10, 16], [10, -16], [10, 16], [-10, -16]]) B(x - 1.2, 0, z - 1.2, x + 1.2, 1.2, z + 1.2, 'cover');
-      for (const [x, z] of [[0, 14], [0, -14]]) M(x - 1.6, -2, z - 1.2, x + 1.6, 1.2, z + 1.2, 0, 2, 0);
-      // The boards end one step above the bridges, so there is a high road from
-      // either tower to the middle.
-      for (const s of [-1, 1]) tower(s, 14.5);
-      arena.spawn = { player: [0, 24], bot: [0, -24] };
+      B(12, 0, -12, 15, 6, -9, 'block');
+      M(-18, 0, 10, -17, 4.5, 22, 0, 0, -8);
+      M(10, 0, 6, 11, 4.5, 16, 6, 0, 0);
+      M(-1.6, -2, 12.8, 1.6, 1.2, 15.2, 0, 2, 0);
+      M(15, -2, -4.2, 17.4, 1.2, -1.8, 0, 2, 0);
+      cover(-5.2, 17.8, -2.8, 20.2); cover(5, 20, 7.4, 22.4);
+      cover(-21.2, -13.2, -18.8, -10.8); cover(13, 19, 15.4, 21.4, 2.4);
+      cover(-11.2, -23.2, -8.8, -20.8);
+      cornerTower(1);
+      arena.spawn = { player: [0, 25], bot: [0, -24.5] };
       arena.pads = [
-        { kind: 'rifle', p: [-23, 0, 6] },
-        { kind: 'shotgun', p: [5.8, 1.2, 0] }, { kind: 'flamer', p: [-5.8, 1.2, 0] },
-        { kind: 'launcher', p: [23, 3.2, 23] },
-        { kind: 'rail', p: [0, 3.6, 0], on: top },
-        { kind: 'power', p: [23, 0, 8] }, { kind: 'power', p: [-23, 0, -8] },
-        { kind: 'ability', p: [-11, 0, 0] }, { kind: 'ability', p: [11, 0, 0] }, { kind: 'ability', p: [0, 1.2, 5.8] },
+        { kind: 'rifle', p: [-21, 0, 7.5] }, { kind: 'shotgun', p: [-3, 1.2, 5.8] }, { kind: 'flamer', p: [-12, 1.2, -5.8] },
+        { kind: 'launcher', p: [24, 3.2, -10] }, { kind: 'rail', p: [-6, 3.6, 0], on: top },
+        { kind: 'power', p: [10, 0, -18] }, { kind: 'power', p: [-23, 0, -22] },
+        { kind: 'ability', p: [6, 0, 9] }, { kind: 'ability', p: [-16, 0, -8] }, { kind: 'ability', p: [24, 0, 22] },
       ];
     },
   },
@@ -762,7 +783,43 @@ function stationDecor() {
     s.position.set(sp[0] - 9 * Math.sign(sp[1]), 0.014, sp[1] - Math.sign(sp[1]) * 1);
     decor.add(s);
   });
-  // 5. Outside: two solar wings on a truss, instead of a skyline.
+  // 5. Overhead: two trusses span the deck, not evenly spaced, with work lamps
+  //    hanging from them. Nothing up here can be touched; it gives the place a roof line.
+  const steel = new THREE.MeshLambertMaterial({ color: 0x5d6778 }), lampMat = new THREE.MeshBasicMaterial({ color: 0xfff2d8 });
+  for (const [z, hgt] of [[-A * 0.38, 24], [A * 0.3, 21.5]]) {
+    const span = A * 1.1, rise = hgt - 16.4, run = A + 1 - span / 2, len = Math.hypot(run, rise);
+    const mid = new THREE.Mesh(new THREE.BoxGeometry(span, 1.1, 1.1), steel);
+    mid.position.set(0, hgt, z);
+    decor.add(mid);
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.9, 0.9), steel);
+      leg.position.set(sx * (span / 2 + run / 2), 16.4 + rise / 2, z);
+      leg.rotation.z = -sx * Math.atan2(rise, run);
+      decor.add(leg);
+    }
+    for (const x of [-span * 0.34, -span * 0.08, span * 0.21, span * 0.4]) {
+      const rod = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), steel);
+      rod.position.set(x, hgt - 1.6, z);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 1.1), lampMat);
+      lamp.position.set(x, hgt - 2.8, z);
+      decor.add(rod, lamp);
+    }
+  }
+  // 6. Conduits along two of the walls only, with drops at uneven intervals.
+  const pipe = new THREE.MeshLambertMaterial({ color: 0x8b95a6 }), pipe2 = new THREE.MeshLambertMaterial({ color: pal.trim });
+  for (const [k, y, r, m] of [[0, 12.4, 0.28, pipe], [1, 13.3, 0.18, pipe2]]) {
+    const north = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A * 1.5, 8).rotateZ(Math.PI / 2), m);
+    north.position.set(-A * 0.2 + k * 3, y, -A + 0.4);
+    const east = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A * 1.2, 8).rotateX(Math.PI / 2), m);
+    east.position.set(A - 0.4, y, A * 0.3 - k * 4);
+    decor.add(north, east);
+  }
+  for (const x of [-A * 0.78, -A * 0.31, -A * 0.22, A * 0.36]) {
+    const drop = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 5.4, 8), pipe);
+    drop.position.set(x, 9.7, -A + 0.4);
+    decor.add(drop);
+  }
+  // 7. Outside: two solar wings on a truss, instead of a skyline.
   const [pc, pg] = canvas(256);
   pg.fillStyle = '#0d1a3a'; pg.fillRect(0, 0, 256, 256);
   pg.strokeStyle = '#2d4f9a'; pg.lineWidth = 3;
