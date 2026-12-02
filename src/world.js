@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TOY } from './look.js';
 
 // Half the arena side (playable area: -ARENA..ARENA on X and Z).
 export const ARENA = 52;
@@ -55,6 +56,17 @@ const THEMES = [
     },
   },
 ];
+// The toy shop at night: painted wood, cardboard and plastic under warm lamps.
+// Nothing glows here except portals and pickups.
+const TOY_THEME = {
+  toy: true,
+  skyTop: 0x080b24, skyHorizon: 0x2b2452, planet: 0xfff0c8, glow: 0xffd9a0, fog: 0x171a3c,
+  hemiSky: 0xaab4f0, hemiGround: 0x5a3f2c, sun: 0xdfe6ff, lamps: [0xffb86b, 0xffd08a],
+  kinds: {
+    floor: { line: '#f3ead8' }, wall: { line: '#f3ead8' }, block: { line: '#f3ead8' }, cover: { line: '#f3ead8' },
+    deck: { line: '#f3ead8' }, tower: { line: '#f3ead8' }, shift: { line: '#f3ead8' },
+  },
+};
 let theme = THEMES[0];
 
 function canvas(size) {
@@ -129,10 +141,118 @@ function panelTextures(kind, def) {
   return [toTexture(c), toTexture(ce)];
 }
 
+
+// ---------- Toy shop surfaces ----------
+// Each kind of block is a recognisable thing: alphabet blocks, cardboard
+// boxes, painted planks, a stack of plastic rings, wallpaper, floorboards.
+// `span` is how many metres one copy of the texture covers.
+function grain(g, S, color, n) {
+  g.strokeStyle = color; g.lineWidth = 1;
+  for (let i = 0; i < n; i++) {
+    const y = Math.random() * S, x = Math.random() * S, w = 30 + Math.random() * 120;
+    g.globalAlpha = 0.05 + Math.random() * 0.1;
+    g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + w * 0.3, y + 2, x + w * 0.6, y - 2, x + w, y + 1); g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function toyTexture(kind) {
+  const S = 512;
+  const [c, g] = canvas(S);
+  let span = 2;
+  if (kind === 'block') {
+    // Four alphabet blocks to a tile, so stacks never repeat the same face twice in a row.
+    span = 4;
+    const cells = [['#e2574c', 'A'], ['#3f7fe0', '3'], ['#f2b632', '★'], ['#4fb884', 'B']];
+    cells.forEach(([col, ch], k) => {
+      const x = (k % 2) * 256, y = (k >> 1) * 256;
+      g.fillStyle = '#e6c38c'; g.fillRect(x, y, 256, 256);
+      g.save(); g.beginPath(); g.rect(x, y, 256, 256); g.clip(); g.translate(x, y); grain(g, 256, '#7a5326', 26); g.restore();
+      g.fillStyle = col; rr(g, x + 30, y + 30, 196, 196, 26); g.fill();
+      g.strokeStyle = '#fff3d6'; g.lineWidth = 7; rr(g, x + 44, y + 44, 168, 168, 16); g.stroke();
+      g.fillStyle = '#fff3d6'; g.font = '700 132px Fredoka, "Arial Rounded MT Bold", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(ch, x + 128, y + 136);
+      // rounded corners of the wooden cube, and the gap to the next one
+      g.strokeStyle = 'rgba(92,60,24,0.55)'; g.lineWidth = 6; rr(g, x + 3, y + 3, 250, 250, 14); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 2; rr(g, x + 9, y + 9, 238, 238, 10); g.stroke();
+    });
+  } else if (kind === 'cover') {
+    // A cardboard box, taped shut.
+    g.fillStyle = '#c69b6b'; g.fillRect(0, 0, S, S);
+    for (let x = 0; x < S; x += 9) { g.fillStyle = `rgba(90,58,28,${0.04 + Math.random() * 0.05})`; g.fillRect(x, 0, 3, S); } // corrugation
+    g.fillStyle = '#e9d9b4'; g.fillRect(S / 2 - 46, 0, 92, S); // tape
+    g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(S / 2 - 46, 0, 8, S);
+    g.strokeStyle = '#6b4a2a'; g.lineWidth = 10; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const x of [86, 150]) { // "this way up"
+      g.beginPath(); g.moveTo(x, 190); g.lineTo(x, 90); g.moveTo(x - 24, 118); g.lineTo(x, 88); g.lineTo(x + 24, 118); g.stroke();
+    }
+    g.fillStyle = '#6b4a2a'; g.fillRect(60, 208, 118, 10);
+    g.font = '700 40px Fredoka, Arial, sans-serif'; g.textAlign = 'center'; g.fillText('TOYS', 398, 440);
+    g.strokeStyle = 'rgba(70,44,20,0.6)'; g.lineWidth = 8; g.strokeRect(4, 4, S - 8, S - 8);
+  } else if (kind === 'deck') {
+    // Painted planks, like a toy shelf.
+    g.fillStyle = '#74c7ae'; g.fillRect(0, 0, S, S);
+    grain(g, S, '#2f6f5e', 60);
+    g.strokeStyle = 'rgba(30,80,66,0.5)'; g.lineWidth = 5;
+    for (const y of [0, 170, 341, 512]) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); }
+    g.fillStyle = '#fff3d6';
+    for (const y of [85, 256, 426]) for (const x of [40, S - 40]) { g.beginPath(); g.arc(x, y, 9, 0, 6.283); g.fill(); } // pegs
+    g.fillStyle = 'rgba(255,255,255,0.14)'; for (const y of [6, 176, 347]) g.fillRect(0, y, S, 6);
+  } else if (kind === 'tower') {
+    // A stack of plastic rings.
+    const bands = ['#e2574c', '#f08a3c', '#f2c14e', '#4fb884', '#3f7fe0'];
+    bands.forEach((col, k) => {
+      const y = k * S / 5, h = S / 5;
+      g.fillStyle = col; g.fillRect(0, y, S, h);
+      g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(0, y + 10, S, 12); // the shine of plastic
+      g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, y + h - 9, S, 9);
+    });
+  } else if (kind === 'shift') {
+    // The pieces that move: a wooden train carriage.
+    g.fillStyle = '#d8443c'; g.fillRect(0, 0, S, S);
+    grain(g, S, '#5a1410', 40);
+    g.fillStyle = '#ffd24a'; g.fillRect(0, 196, S, 120);
+    g.fillStyle = '#d8443c';
+    for (let x = 20; x < S; x += 128) { g.beginPath(); g.moveTo(x, 216); g.lineTo(x + 50, 256); g.lineTo(x, 296); g.lineTo(x + 30, 296); g.lineTo(x + 80, 256); g.lineTo(x + 30, 216); g.closePath(); g.fill(); }
+    g.strokeStyle = 'rgba(70,14,10,0.6)'; g.lineWidth = 8; g.strokeRect(4, 4, S - 8, S - 8);
+    g.fillStyle = '#fff3d6'; for (const [x, y] of [[40, 40], [S - 40, 40], [40, S - 40], [S - 40, S - 40]]) { g.beginPath(); g.arc(x, y, 12, 0, 6.283); g.fill(); }
+  } else if (kind === 'wall') {
+    // Night-time wallpaper: little stars and moons.
+    span = 4;
+    g.fillStyle = '#2a3266'; g.fillRect(0, 0, S, S);
+    for (let x = 0; x < S; x += 64) { g.fillStyle = 'rgba(255,255,255,0.025)'; g.fillRect(x, 0, 32, S); }
+    g.fillStyle = '#f4e3a8';
+    const star = (x, y, r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283 - 1.57, q = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); };
+    for (const [x, y, r] of [[70, 80, 15], [330, 60, 10], [200, 210, 12], [440, 250, 16], [90, 360, 10], [300, 420, 14], [470, 460, 9]]) star(x, y, r);
+    for (const [x, y] of [[200, 90], [400, 370], [60, 230]]) { g.beginPath(); g.arc(x, y, 17, 0, 6.283); g.fill(); g.fillStyle = '#2a3266'; g.beginPath(); g.arc(x + 8, y - 5, 15, 0, 6.283); g.fill(); g.fillStyle = '#f4e3a8'; }
+    g.globalAlpha = 0.5; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(Math.random() * S, Math.random() * S, 1.6, 0, 6.283); g.fill(); } g.globalAlpha = 1;
+  } else {
+    // Floorboards.
+    span = 4;
+    const tones = ['#b98850', '#c2925a', '#ad7d47', '#c89a62', '#b68549', '#bd8d55', '#a97a44', '#c4955d'];
+    for (let r = 0; r < 8; r++) {
+      const y = r * 64;
+      g.fillStyle = tones[r]; g.fillRect(0, y, S, 64);
+      g.save(); g.beginPath(); g.rect(0, y, S, 64); g.clip(); g.translate(0, y); grain(g, S, '#5a3814', 9); g.restore();
+      g.fillStyle = 'rgba(60,36,12,0.55)'; g.fillRect(0, y, S, 3);
+      const joint = (r * 197 + 90) % S; g.fillRect(joint, y, 3, 64);
+    }
+  }
+  const tex = toTexture(c);
+  tex.repeat.set(2 / span, 2 / span);
+  return tex;
+}
+
 const matCache = {};
 function material(kind) {
   const key = `${THEMES.indexOf(theme)}/${kind}`;
   if (matCache[key]) return matCache[key];
+  if (theme.toy) {
+    const map = toyTexture(kind), plastic = kind === 'tower';
+    matCache[key] = low ? new THREE.MeshLambertMaterial({ map })
+      : new THREE.MeshStandardMaterial({ map, roughness: plastic ? 0.32 : kind === 'floor' ? 0.55 : 0.85, metalness: 0 });
+    return matCache[key];
+  }
   const [map, emissiveMap] = panelTextures(kind, theme.kinds[kind]);
   const common = { map, emissiveMap, emissive: 0xffffff, emissiveIntensity: kind === 'floor' ? 0.9 : 1.25 };
   matCache[key] = low
@@ -162,7 +282,7 @@ function addBox(x0, y0, z0, x1, y1, z1, kind, extra = {}) {
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   mesh.receiveShadow = true;
   mesh.castShadow = !extra.floor;
-  if (!extra.floor) {
+  if (!extra.floor && !theme.toy) {
     // A thin glowing outline along every edge.
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMaterial(theme.kinds[kind].line)));
   }
@@ -402,7 +522,7 @@ void main() {
 }`;
 
 // Markings painted on the floor: frame, centre rings, lanes and spawn marks.
-function floorDecal(color) {
+function floorDecal(color, tape = false) {
   const S = 1024;
   const [c, g] = canvas(S);
   const m = (v) => (v + ARENA) / (ARENA * 2) * S; // metres -> pixels
@@ -435,7 +555,8 @@ function floorDecal(color) {
   tex.anisotropy = 8;
   tex.generateMipmaps = true;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2, ARENA * 2), new THREE.MeshBasicMaterial({
-    map: tex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
+    // In the toy shop the markings are strips of masking tape, not light.
+    map: tex, transparent: true, opacity: tape ? 0.5 : 0.55, blending: tape ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }));
   mesh.rotation.x = -Math.PI / 2;
@@ -444,12 +565,13 @@ function floorDecal(color) {
 }
 
 // Towers beyond the walls, with lit windows.
-function skyline(color) {
+function skyline(color, dark = false) {
   const [c, g] = canvas(128);
-  g.fillStyle = '#05060c';
+  g.fillStyle = dark ? '#121029' : '#05060c';
   g.fillRect(0, 0, 128, 128);
+  // In the toy shop these are the shapes of furniture in the dark: no lit windows.
   for (let y = 6; y < 128; y += 14) for (let x = 6; x < 128; x += 12) {
-    if (Math.random() < 0.2) { g.fillStyle = color; g.globalAlpha = 0.2 + Math.random() * 0.45; g.fillRect(x, y, 6, 8); }
+    if (!dark && Math.random() < 0.2) { g.fillStyle = color; g.globalAlpha = 0.2 + Math.random() * 0.45; g.fillRect(x, y, 6, 8); }
   }
   const tex = toTexture(c);
   const items = [];
@@ -481,7 +603,7 @@ function buildDecor() {
   // A glowing rail along the top of the outer walls, and one at their foot.
   const railMat = new THREE.MeshBasicMaterial({ color: line });
   const A = ARENA;
-  for (const [w, d, x, z] of [[A * 2, 0.16, 0, -A + 0.08], [A * 2, 0.16, 0, A - 0.08], [0.16, A * 2, -A + 0.08, 0], [0.16, A * 2, A - 0.08, 0]]) {
+  for (const [w, d, x, z] of theme.toy ? [] : [[A * 2, 0.16, 0, -A + 0.08], [A * 2, 0.16, 0, A - 0.08], [0.16, A * 2, -A + 0.08, 0], [0.16, A * 2, A - 0.08, 0]]) {
     const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), railMat);
     top.position.set(x, 9.02, z);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), railMat);
@@ -490,14 +612,16 @@ function buildDecor() {
   }
   // Light masts in the corners, above the play area.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: sx * sz > 0 ? theme.lamps[0] : theme.lamps[1] }));
-    bulb.position.set(sx * (A + 1), 10.6, sz * (A + 1));
+    // Toy shop: paper lanterns instead of beacons.
+    const bulb = new THREE.Mesh(theme.toy ? new THREE.SphereGeometry(1.5, 16, 12) : new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: sx * sz > 0 ? theme.lamps[0] : theme.lamps[1] }));
+    bulb.position.set(sx * (A + 1), theme.toy ? 18.2 : 10.6, sz * (A + 1));
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 1.8, 6), new THREE.MeshBasicMaterial({ color: 0x0c0f18 }));
     mast.position.set(sx * (A + 1), 9.6, sz * (A + 1));
-    decor.add(bulb, mast);
+    decor.add(bulb);
+    if (!theme.toy) decor.add(mast);
   }
-  decor.add(floorDecal(`#${new THREE.Color(theme.glow).getHexString()}`));
-  decor.add(skyline(`#${new THREE.Color(theme.glow).getHexString()}`));
+  decor.add(floorDecal(theme.toy ? '#f6ecd6' : `#${new THREE.Color(theme.glow).getHexString()}`, !!theme.toy));
+  decor.add(skyline(`#${new THREE.Color(theme.glow).getHexString()}`, !!theme.toy));
 }
 
 // Call once: sky, lights, fog and the containers for the level.
@@ -573,7 +697,7 @@ export function loadArena(i) {
   arena.index = i;
   arena.name = ARENAS[i].name;
   arena.shift = 0;
-  theme = THEMES[i % THEMES.length];
+  theme = TOY ? TOY_THEME : THEMES[i % THEMES.length];
   ARENAS[i].build();
   mergeStatics();
   arena.pads = arena.pads.map((p) => ({ ...p, p: [p.p[0] * K, p.p[1], p.p[2] * K] }));

@@ -296,6 +296,12 @@ npm start
 
 On Render: create a **Web Service** from this repository with root directory `server`, build command `npm install` and start command `node server.js` (or use the `render.yaml` blueprint). The address the game uses is the service URL with `wss://` in front. On the free plan the service sleeps after a while without use, so the first connection can take up to a minute.
 
+## Toy shop redesign (in progress)
+
+The game is being redrawn as a toy shop at night, so the round plush fighters have a world that fits them: alphabet blocks, cardboard boxes, painted shelves, stacks of plastic rings, a train-carriage look for the pieces that move, floorboards and star wallpaper, with warm lamps instead of neon. Only portals and pickups glow.
+
+While it is being built it sits behind a switch: add `?toy` to the address to see it. So far it covers the arena surfaces and lighting, the sidearm (a foam dart blaster) and the in-match HUD (rounded tiles in the Fredoka typeface). The sky, the pickup pads, the other weapons and the menus still have the old look.
+
 ## Analytics
 
 The page loads Vercel Web Analytics (`/_vercel/insights/script.js`): anonymous page-view counts with no cookies. It only works when the site is hosted on Vercel with Analytics enabled for the project; anywhere else the script is simply missing and the game runs the same.

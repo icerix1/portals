@@ -6,6 +6,11 @@ import { makeFighter, makePaws, paintFighter, animateFighter, holdWeapon } from 
 import { WEAPONS, MELEE, weaponIndex, buildWeapon, newInventory } from './weapons.js';
 import { HX, HY, moveAxis, depenetrate, jetpack } from './physics.js';
 import { net } from './net.js';
+import { TOY } from './look.js';
+
+// The toy shop look paints letters on its blocks, so its font has to be ready first.
+document.body.classList.toggle('toy', TOY);
+if (TOY) { try { await document.fonts.load('700 40px Fredoka'); } catch { /* it falls back to another round font */ } }
 import { initAudio, setVolume, setListener, sfx, sfxAt, music } from './audio.js';
 
 const $ = (id) => document.getElementById(id);

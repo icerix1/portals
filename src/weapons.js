@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TOY } from './look.js';
 
 // The sidearm is always carried. Everything else is picked up from its pad
 // in the arena (`give` is the spare ammo a pad hands out).
@@ -37,6 +38,12 @@ const glowMats = {}, tintMats = {};
 function glow(color) {
   if (!glowMats[color]) glowMats[color] = new THREE.MeshBasicMaterial({ color });
   return glowMats[color];
+}
+// Toy plastic: bright, matt, with a little of its own colour in the shade.
+const plasticMats = {};
+function plastic(color) {
+  if (!plasticMats[color]) plasticMats[color] = new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(0.22) });
+  return plasticMats[color];
 }
 // Painted body panels: dark metal with a wash of the weapon's own colour.
 function tint(color) {
@@ -100,7 +107,24 @@ export function buildWeapon(id) {
   const guard = (z, y = -0.04) => { box(0.008, 0.006, 0.06, 0, y - 0.012, z, METAL); box(0.008, 0.028, 0.006, 0, y, z - 0.03, METAL); };
   const stock = (z, m = METAL) => { box(0.036, 0.05, 0.2, 0, -0.012, z, m); box(0.042, 0.09, 0.026, 0, -0.022, z + 0.11, GRIP); };
   let mag, slide;
-  if (id === 'pistol') {
+  if (id === 'pistol' && TOY) {
+    // Toy shop: a foam dart blaster in bright plastic.
+    const P = (c) => plastic(c);
+    box(0.044, 0.05, 0.19, 0, 0.004, -0.05, P(0xff8a3d));                 // body
+    box(0.046, 0.016, 0.12, 0, -0.012, -0.07, P(0xffc93c));                // stripe
+    tube(0.021, 0.07, 0, 0.012, -0.175, P(0xf4f1ea), 12);                  // barrel
+    tube(0.025, 0.016, 0, 0.012, -0.205, P(0xff5a4a), 12);                 // safety-orange tip
+    tube(0.009, 0.05, 0, 0.012, -0.235, P(0x3f7fe0), 8);                   // the dart
+    tube(0.016, 0.012, 0, 0.012, -0.262, P(0xff8a3d), 10);                 // its suction cup
+    box(0.038, 0.11, 0.05, 0, -0.068, 0.02, P(0xff8a3d), 0.18);            // grip
+    box(0.04, 0.07, 0.03, 0, -0.07, 0.036, P(0x2d4fa8), 0.18);             // grip pad
+    box(0.012, 0.03, 0.012, 0, -0.03, -0.022, P(0xffc93c), 0.3);           // trigger
+    box(0.01, 0.006, 0.07, 0, -0.05, -0.03, P(0xff8a3d));                  // guard
+    box(0.01, 0.034, 0.008, 0, -0.035, -0.064, P(0xff8a3d));
+    slide = mov(B(0.048, 0.03, 0.15), P(0x3f7fe0), 0, 0.044, -0.03);       // priming slide
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.056, 12).rotateZ(Math.PI / 2), P(0xffc93c)); knob.position.set(0, 0.004, 0.062); slide.add(knob);
+    mag = mov(B(0.026, 0.1, 0.036), P(0xffc93c), 0, -0.07, 0.02, 0.18);    // dart clip
+  } else if (id === 'pistol') {
     box(0.03, 0.03, 0.17, 0, 0, -0.05, STEEL);
     box(0.034, 0.008, 0.1, 0, 0.004, -0.07, lit);
     box(0.022, 0.02, 0.06, 0, -0.024, -0.1, body); // under-barrel light

@@ -623,3 +623,52 @@ body.touch #grab { display: none; }
 /* The Selected flag only shows on the chosen mode card. */
 .mode:not(.on) .flag { display: none; }
 .mode.online { position: relative; cursor: pointer; }
+
+/* ================= Toy shop look (behind ?toy while it is being built) ================= */
+@font-face { font-family: "Fredoka"; font-weight: 500; font-display: swap; src: url("fonts/fredoka-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fredoka"; font-weight: 600; font-display: swap; src: url("fonts/fredoka-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fredoka"; font-weight: 700; font-display: swap; src: url("fonts/fredoka-latin-700-normal.woff2") format("woff2"); }
+body.toy {
+  --bg: #171a3c; --panel: rgba(27, 32, 74, 0.94); --panel-2: rgba(38, 45, 96, 0.95);
+  --ink: #fff6e0; --mute: rgba(255, 246, 224, 0.66); --faint: rgba(255, 246, 224, 0.34); --line: rgba(255, 246, 224, 0.2);
+  --acc: #ffc93c; --you: #5fd6b0; --bot: #ff6b5e;
+  --head: "Fredoka", "Arial Rounded MT Bold", system-ui, sans-serif; --body: "Fredoka", system-ui, sans-serif;
+  --hatch: none;
+}
+/* scoreboard: three rounded tiles instead of a slanted bar */
+body.toy #top { gap: 6px; top: 12px; }
+body.toy #top .team { clip-path: none; border: 0; border-radius: 14px; padding: 6px 14px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+body.toy #top .name { font-weight: 600; font-size: 17px; letter-spacing: 0.01em; text-transform: none; }
+body.toy #top .name em { font-size: 12px; letter-spacing: 0; }
+body.toy #top .num { font: 700 38px/1 var(--head); border-radius: 14px; color: #1b204a; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+body.toy .clock { background: var(--panel); border: 0; border-radius: 14px; padding: 0 12px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+body.toy .clock span { font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
+body.toy .clock b { font-weight: 700; letter-spacing: 0; }
+body.toy #bot-bar span { font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
+body.toy .track { height: 8px; border-radius: 8px; }
+body.toy .track i { border-radius: 8px; }
+/* health: a heart, a round number and chunky pills */
+body.toy #vitals b { font: 700 58px/0.9 var(--head); text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+body.toy #vitals .plus { width: 30px; height: 30px; background: var(--bot); border-radius: 50%; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+body.toy #vitals .plus::before, body.toy #vitals .plus::after { background: var(--ink); border-radius: 2px; }
+body.toy #vitals .plus::before { left: 13px; top: 7px; }
+body.toy #vitals .plus::after { left: 7px; top: 13px; }
+body.toy #vitals .segs i { border-radius: 6px; transform: none; height: 9px; }
+body.toy #vitals span, body.toy #jet span, body.toy #speed span { font-size: 12px; letter-spacing: 0.02em; text-transform: none; }
+/* weapons */
+body.toy #stance .st { border: 0; border-radius: 14px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+body.toy #stance .st i { font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
+body.toy #stance .st b { font-size: 17px; letter-spacing: 0; text-transform: none; }
+body.toy #stance .st.on { color: #1b204a; background: var(--acc); }
+body.toy #ammo { font: 700 72px/0.85 var(--head); text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+body.toy #reserve { transform: none; border-radius: 10px; }
+body.toy #ammo-box .cap { font-size: 13px; letter-spacing: 0.02em; text-transform: none; }
+/* everything else */
+body.toy #ann-main { font: 700 clamp(44px, 8vw, 92px)/1 var(--head); letter-spacing: 0; text-transform: none; text-shadow: 0 5px 0 rgba(0, 0, 0, 0.4); }
+body.toy #grab { border: 0; border-radius: 999px; color: #1b204a; background: var(--acc); font-weight: 600; letter-spacing: 0.01em; text-transform: none; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+body.toy #feed .row { border: 0; border-radius: 10px; letter-spacing: 0; text-transform: none; }
+body.toy #feed .row i { border-radius: 6px; }
+body.toy kbd { border-radius: 7px; }
+body.toy #cross i { border-radius: 2px; background: var(--ink); }
+body.toy #cross b { width: 4px; height: 4px; left: -2px; top: -2px; border-radius: 50%; }
+body.toy .pd { letter-spacing: 0; }
