@@ -256,7 +256,9 @@ Both tracks are public domain (CC0) from OpenGameArt.org, re-encoded and level-m
 - `src/fighter.js` — the character: skin generation, painting and animation
 - `src/physics.js` — body collision and jetpack shared by player and bot
 - `src/world.js` — arenas, moving pieces, pads and collision
-- `src/net.js` — connection to the room server for online duels
+- `src/sketch.js` — the hand-drawn rendering pass
+- `src/look.js` — which look is active
+- `src/net.js` — connection to the room server for online play
 - `server/` — the room server (Node, WebSocket)
 - `src/audio.js` — synthesized effects, the music player and the fallback score
 - `audio/` — the two music tracks
@@ -295,6 +297,15 @@ npm start
 ```
 
 On Render: create a **Web Service** from this repository with root directory `server`, build command `npm install` and start command `node server.js` (or use the `render.yaml` blueprint). The address the game uses is the service URL with `wss://` in front. On the free plan the service sleeps after a while without use, so the first connection can take up to a minute.
+
+## Hand-drawn rendering
+
+The whole game is drawn like a marker sketch on paper. It is on by default and can be switched off in Settings (*Hand-drawn look*).
+
+- The 3D scene is rendered normally into a texture, and one more pass (`src/sketch.js`) redraws it: ink outlines wherever depth or colour changes sharply, colours flattened into a few marker tones, hatching instead of smooth shadow, paper grain and a soft vignette.
+- The outlines wobble, and the wobble re-settles six times a second, the way hand-redrawn frames "boil".
+- The interface is paper cards with pen borders that wobble too (an SVG filter), marker colours and handwriting (Caveat Brush and Patrick Hand, both under the Open Font License). Numbers over the picture are white comic lettering with an ink outline.
+- Hits and knock-outs get hand-lettered sound effects in the world: BONK!, POP!, BOOM!, ZAP!, fwip.
 
 ## The look: an orbital station
 

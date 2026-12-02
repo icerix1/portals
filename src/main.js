@@ -7,6 +7,7 @@ import { WEAPONS, MELEE, weaponIndex, buildWeapon, newInventory } from './weapon
 import { HX, HY, moveAxis, depenetrate, jetpack } from './physics.js';
 import { net } from './net.js';
 import { CLASSIC } from './look.js';
+import { Sketch } from './sketch.js';
 
 // The rounded interface goes with every look but the old one. The arena
 // textures have lettering, so the font has to be ready before they are drawn.
@@ -24,7 +25,7 @@ const bump = (x) => (x <= 0 || x >= 1 ? 0 : Math.sin(Math.PI * x));
 const save = {
   difficulty: 'normal', style: 'random', target: 5, events: false, invertY: false,
   sens: 1, fov: 78, music: 0.5, sfx: 0.8,
-  fighters: 2, mode: 'bots', name: 'Player', suit: '#3a6bd8', glow: '#7de3ff', wins: 0, losses: 0,
+  fighters: 2, mode: 'bots', sketch: true, name: 'Player', suit: '#3a6bd8', glow: '#7de3ff', wins: 0, losses: 0,
   quality: 'auto', assist: true, vibrate: true, tutorial: false, career: null,
   binds: null, // keyboard: action -> key
   layout: {}, btnScale: 1, // touch buttons moved by the player: id -> [x, y] as fractions of the screen
@@ -63,7 +64,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(save.fov, 1, 0.02, 250);
+const camera = new THREE.PerspectiveCamera(save.fov, 1, 0.05, 260);
+const sketch = new Sketch(renderer);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 initWorld(scene, { low: Q.cheap });
@@ -575,6 +577,23 @@ const FOE_LOOKS = [
 ];
 const lookOf = (f) => FOE_LOOKS[foes.indexOf(f) % FOE_LOOKS.length];
 const styleOf = (look) => ({ ...STYLES[look.style], ...look.tweak });
+// A hand-lettered sound effect at a point in the world: BONK!, POP!, BOOM!
+const POW_COLORS = ['#ffcf3f', '#ff6a5e', '#49c5b1', '#fffdf5'];
+function pow(pos, text, size = 1) {
+  if (!save.sketch) return;
+  _proj.set(pos.x, pos.y + 0.6, pos.z).project(camera);
+  if (_proj.z > 1 || Math.abs(_proj.x) > 1.05 || Math.abs(_proj.y) > 1.05) return;
+  const el = document.createElement('div');
+  el.className = 'pow';
+  el.textContent = text;
+  el.style.left = `${(_proj.x * 0.5 + 0.5) * 100}%`;
+  el.style.top = `${(-_proj.y * 0.5 + 0.5) * 100}%`;
+  el.style.fontSize = `${Math.round(44 * size)}px`;
+  el.style.color = POW_COLORS[Math.floor(Math.random() * POW_COLORS.length)];
+  el.style.setProperty('--tilt', `${Math.round(Math.random() * 24 - 12)}deg`);
+  $('dmg-layer').appendChild(el);
+  setTimeout(() => el.remove(), 800);
+}
 // A few words floating over a fighter.
 function say(f, lines) {
   if (!lines || !f || Math.random() > 0.65) return;
@@ -630,6 +649,7 @@ function foeDown(victim, attacker, wname) {
   if (game.online) { sendDead(victim.nid, attacker === player ? net.id : attacker ? attacker.nid : -1, wname); return; }
   const v = `<b class="bot">${esc(victim.name)}</b>`;
   if (attacker === player) {
+    pow(victim.pos, 'POP!', 1.3);
     game.you++;
     const cr = save.career;
     cr.kills[wname] = (cr.kills[wname] || 0) + 1;
@@ -1220,6 +1240,7 @@ function endRound(won, viaPortal, weaponName) {
     game.you++;
     sfx.roundWon();
     say(bot, lookOf(bot).die);
+    pow(bot.pos, 'POP!', 1.3);
     announce('Stuffed!', viaPortal ? 'Through a portal, even' : `${game.you} – ${game.bot}`, 1.3);
   } else {
     game.bot++;
@@ -1456,7 +1477,7 @@ document.addEventListener('pointerlockchange', () => {
 
 // ---------- Menu ----------
 const OPTION_VALUES = {
-  difficulty: Object.keys(DIFFICULTY), style: ['random', ...Object.keys(STYLES)], target: [3, 5, 7], fighters: [2, 4, 6, 8, 9], mode: ['bots', 'online'], events: [true, false], invertY: [true, false],
+  difficulty: Object.keys(DIFFICULTY), style: ['random', ...Object.keys(STYLES)], target: [3, 5, 7], fighters: [2, 4, 6, 8, 9], sketch: [true, false], mode: ['bots', 'online'], events: [true, false], invertY: [true, false],
   quality: Object.keys(QUALITY), assist: [true, false], vibrate: [true, false],
 };
 function refreshProfile() {
@@ -1506,6 +1527,7 @@ function setOption(key, raw) {
   persist();
   refreshProfile();
   if (key === 'quality' && Q !== QUALITY[v]) applyQuality();
+  if (key === 'sketch') document.body.classList.toggle('sketch', !!v && !CLASSIC);
   if (key === 'mode') {
     // The chosen mode card is marked, and Play does what that mode needs.
     $('mode-bots').classList.toggle('on', v === 'bots');
@@ -2072,6 +2094,7 @@ function punch() {
   buzz(20);
   game.shake = Math.max(game.shake, 0.15);
   burst(tg.pos.clone().addScaledVector(to, -0.5), 0xffffff, 16, 5);
+  pow(tg.pos, 'BONK!');
   tg.vel.addScaledVector(to, 7);
   if (game.online) sendPush(tg, [to.x * 7, 0, to.z * 7]);
   hitMarker(hurtBot(MELEE.dmg * (player.fx.quad > 0 ? 2 : 1), MELEE.name, false, tg));
@@ -2242,7 +2265,7 @@ function fire() {
         burst(r.point, w.color, w.rail ? 14 : 3, 2);
       }
     }
-    if (hitAny) { stats.hits++; hitMarker(killed); }
+    if (hitAny) { stats.hits++; hitMarker(killed); if (w.rail && where) pow(where, 'ZAP!'); }
     if (where) dmgNumber(where, total);
     if (killed && game.mode !== 'ffa') endRound(true, via, w.name);
     if (game.online) {
@@ -2274,6 +2297,7 @@ function explode(g) {
   scene.remove(g.mesh);
   grenades.splice(grenades.indexOf(g), 1);
   burst(g.pos, 0x9dff6b, 50, 9);
+  pow(g.pos, 'BOOM!', 1.5);
   burst(g.pos, 0xffc66b, 40, 5);
   sfxAt('boom', g.pos);
   const near = Math.max(0, 1 - g.pos.distanceTo(player.pos) / 14);
@@ -2387,6 +2411,7 @@ function placePortal(index, toggle = true) {
     buzz(10);
     sfx.portal(index);
     burst(res.point, color, 22, 4);
+    pow(res.point, 'fwip', 0.7);
     game.nextPortal = 1 - index;
   } else {
     sfx.portalFail();
@@ -2536,7 +2561,7 @@ function teleportPlayer(P) {
   if (D.horizontal && D.normal.y > 0 && v.y < 9) v.y = 9;
   // Leaving a wall portal slowly: a small push so you never hang in the frame.
   if (!D.horizontal) { const out = v.dot(D.normal); if (out < 4) v.addScaledVector(D.normal, 4 - out); }
-  if (v.length() > 16) { sfx.dash(); buzz(18); }
+  if (v.length() > 16) { sfx.dash(); buzz(18); toast('wheee!', 0.8); }
   player.onGround = false;
   stats.trips++;
   sfx.teleport();
@@ -2762,7 +2787,9 @@ function step(dt) {
   for (const P of ALL_PORTALS) P.eyes.visible = true;
   avatar.visible = bodyHere;
   gun.visible = inGame && !inReplay;
-  renderer.render(scene, camera);
+  // The hand-drawn pass, unless it is switched off in the settings.
+  if (save.sketch && !CLASSIC) sketch.render(scene, camera, game.time);
+  else renderer.render(scene, camera);
 }
 
 // Hooks for automated tests.
@@ -2896,6 +2923,7 @@ function applyDead(vid, byid, w) {
     victim.alive = false; victim.hp = 0; victim.mesh.visible = false; victim.deadT = 3;
   }
   if (byid === net.id && vid !== net.id) {
+    if (victim) pow(victim.pos, 'POP!', 1.3);
     game.you++;
     const cr = save.career;
     cr.kills[w] = (cr.kills[w] || 0) + 1;

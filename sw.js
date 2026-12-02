@@ -1,10 +1,10 @@
 // Service worker: lets the game be installed and opened without a connection.
 // The network is tried first so a new version always wins when online; the
 // cache is only the fallback.
-const CACHE = 'puffgate-v21';
+const CACHE = 'puffgate-v22';
 const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'src/main.js', 'src/world.js', 'src/portals.js', 'src/bot.js', 'src/fighter.js', 'src/weapons.js', 'src/physics.js', 'src/audio.js', 'src/net.js', 'src/look.js',
+  'src/main.js', 'src/world.js', 'src/portals.js', 'src/bot.js', 'src/fighter.js', 'src/weapons.js', 'src/physics.js', 'src/audio.js', 'src/net.js', 'src/look.js', 'src/sketch.js',
   'vendor/three.module.min.js',
   'fonts/barlow-condensed-latin-500-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2',
   'fonts/barlow-condensed-latin-700-normal.woff2', 'fonts/barlow-condensed-latin-800-normal.woff2',
@@ -12,6 +12,7 @@ const CORE = [
   'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png',
   'audio/menu.mp3', 'audio/battle.mp3',
+  'fonts/patrick-hand-latin-400-normal.woff2', 'fonts/caveat-brush-latin-400-normal.woff2',
   'fonts/fredoka-latin-500-normal.woff2', 'fonts/fredoka-latin-600-normal.woff2', 'fonts/fredoka-latin-700-normal.woff2',
 ];
 

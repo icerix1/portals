@@ -709,3 +709,102 @@ body.toy #stance .st i { font-size: 0; }
 body.toy #stance .st i kbd { font-size: 10px; }
 body.toy #stance .st { min-width: 104px; padding-top: 7px; }
 body.toy .plate { border-radius: 14px; }
+
+/* ================= Hand-drawn interface ================= */
+/* Paper cards with ink borders that wobble, marker colours, handwriting. */
+@font-face { font-family: "Patrick Hand"; font-weight: 400; font-display: swap; src: url("fonts/patrick-hand-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Caveat Brush"; font-weight: 400; font-display: swap; src: url("fonts/caveat-brush-latin-400-normal.woff2") format("woff2"); }
+body.sketch {
+  --paper: #f6efe0; --pen: #1c1a24;
+  --bg: #f6efe0; --panel: #f6efe0; --panel-2: #efe5cf;
+  --ink: #1c1a24; --mute: rgba(28, 26, 36, 0.72); --faint: rgba(28, 26, 36, 0.42); --line: rgba(28, 26, 36, 0.4);
+  --acc: #ffcf3f; --you: #49c5b1; --bot: #ff6a5e;
+  --head: "Caveat Brush", "Patrick Hand", "Comic Sans MS", cursive; --body: "Patrick Hand", "Comic Sans MS", cursive;
+  font-size: 18px;
+}
+/* cards: paper, a pen border, a hard offset shadow, all slightly wobbly */
+body.sketch .mode, body.sketch .rule, body.sketch .play, body.sketch .plate, body.sketch #top .team, body.sketch #top .num, body.sketch .clock,
+body.sketch #stance .st, body.sketch #grab, body.sketch #ability, body.sketch #feed .row, body.sketch .tbtn, body.sketch #reserve, body.sketch .say,
+body.sketch #pause .box, body.sketch #over .box, body.sketch .gate-box .play, body.sketch .opt.on, body.sketch #toast {
+  border: 2.5px solid var(--pen); box-shadow: 3px 4px 0 var(--pen); filter: url(#rough);
+}
+body.sketch .mode, body.sketch .rule, body.sketch .plate { background: var(--paper); color: var(--pen); }
+body.sketch .mode.on { background: #fff6cf; }
+body.sketch .mode em, body.sketch .rule span { color: var(--pen); }
+body.sketch .rule { border-width: 2px; box-shadow: 2px 3px 0 var(--pen); margin-bottom: 7px; }
+body.sketch .opt { color: var(--pen); background: transparent; font-size: 18px; }
+body.sketch .opt.on { background: var(--acc); color: var(--pen); box-shadow: 2px 2px 0 var(--pen); }
+body.sketch .mode b, body.sketch h2, body.sketch .tab, body.sketch .play b, body.sketch .logo b, body.sketch .gate-box h1 { font-family: var(--head); font-weight: 400; }
+body.sketch .mode b { font-size: 34px; }
+body.sketch h2 { font-size: 26px; color: #fffdf5; text-shadow: 2px 2px 0 var(--pen), -1px -1px 0 var(--pen), 1px -1px 0 var(--pen), -1px 1px 0 var(--pen); border: 0; }
+body.sketch h2::after, body.sketch h2::before { display: none; }
+body.sketch .glyph { background: #fffdf5; border: 2px solid var(--pen); }
+body.sketch .mode .flag { background: var(--acc); color: var(--pen); border-left: 2.5px solid var(--pen); border-bottom: 2.5px solid var(--pen); font-family: var(--body); font-size: 15px; }
+body.sketch .mode.online input { background: #fffdf5; color: var(--pen); border: 2px solid var(--pen); font-family: var(--body); }
+body.sketch #on-status { color: #b3261e; }
+body.sketch .topbar { background: var(--paper); border-bottom: 3px solid var(--pen); color: var(--pen); }
+body.sketch .tab { color: rgba(28, 26, 36, 0.55); font-size: 26px; }
+body.sketch .tab.on { color: var(--pen); }
+body.sketch .tab.on::after { background: var(--bot); height: 5px; border-radius: 3px; }
+body.sketch .logo b { font-size: 44px; letter-spacing: 0; color: var(--pen); }
+body.sketch .logo b::first-letter { color: var(--bot); }
+body.sketch .logo span, body.sketch .profile, body.sketch .profile * { color: var(--pen); }
+body.sketch #fs { color: var(--pen); border: 2px solid var(--pen); background: transparent; font-family: var(--body); text-transform: none; letter-spacing: 0; }
+body.sketch .play { background: var(--acc); color: var(--pen); box-shadow: 5px 6px 0 var(--pen); }
+body.sketch .play b { font-size: 64px; }
+body.sketch .play::after { display: none; }
+body.sketch .plate b { font-family: var(--head); font-size: 30px; letter-spacing: 0.02em; }
+body.sketch .pane { color: var(--pen); }
+body.sketch .pane p, body.sketch .pane li, body.sketch .pane span, body.sketch .pane em, body.sketch .pane b { color: var(--pen); }
+body.sketch .pane section { background: var(--paper); border: 2.5px solid var(--pen); box-shadow: 3px 4px 0 var(--pen); padding: 12px 16px; margin-bottom: 14px; filter: url(#rough); }
+body.sketch .pane section h2 { color: var(--pen); text-shadow: none; }
+body.sketch kbd { color: var(--pen); border: 2px solid var(--pen); background: #fffdf5; font-family: var(--body); }
+body.sketch input[type="range"] { accent-color: var(--bot); }
+body.sketch .gate-box h1 { font-size: clamp(70px, 14vw, 150px); color: #fffdf5; text-shadow: 4px 5px 0 var(--pen), -2px -2px 0 var(--pen), 2px -2px 0 var(--pen), -2px 2px 0 var(--pen); }
+body.sketch .gate-box .cap, body.sketch .gate-box p { color: #fffdf5; text-shadow: 1px 2px 0 var(--pen), -1px -1px 0 var(--pen), 1px -1px 0 var(--pen), -1px 1px 0 var(--pen); font-size: 20px; }
+/* in a match: comic lettering over the picture, paper tiles for the rest */
+body.sketch #vitals b, body.sketch #ammo, body.sketch #ann-main, body.sketch #speed b {
+  font-family: var(--head); font-weight: 400; color: #fffdf5;
+  text-shadow: 3px 4px 0 var(--pen), -2px -2px 0 var(--pen), 2px -2px 0 var(--pen), -2px 2px 0 var(--pen), 0 -2px 0 var(--pen), 0 2px 0 var(--pen), -2px 0 0 var(--pen), 2px 0 0 var(--pen);
+}
+body.sketch #vitals b { font-size: 74px; }
+body.sketch #ammo { font-size: 92px; }
+body.sketch #ann-sub { color: #fffdf5; text-shadow: 2px 2px 0 var(--pen), -1px -1px 0 var(--pen), 1px -1px 0 var(--pen), -1px 1px 0 var(--pen); font-size: 22px; letter-spacing: 0; text-transform: none; }
+body.sketch #top .team, body.sketch .clock { background: var(--paper); color: var(--pen); }
+body.sketch #top .name, body.sketch .clock b, body.sketch .clock span, body.sketch #top .name em { color: var(--pen); }
+body.sketch #top .name { font-family: var(--head); font-size: 24px; }
+body.sketch #top .num { font: 400 44px/1 var(--head); color: var(--pen); }
+body.sketch .clock b { font-family: var(--head); font-size: 28px; }
+body.sketch .pips i { border-color: var(--pen); }
+body.sketch .track { background: #fffdf5; border: 2px solid var(--pen); height: 12px; border-radius: 8px; filter: url(#rough); }
+body.sketch #vitals .segs i { border: 2px solid var(--pen); background: #fffdf5; height: 13px; border-radius: 4px; }
+body.sketch #vitals .segs i.on { background: var(--you); }
+body.sketch #vitals.low .segs i.on { background: var(--bot); }
+body.sketch #vitals .plus { border: 2.5px solid var(--pen); box-shadow: 2px 3px 0 var(--pen); }
+body.sketch #stance .st { background: var(--paper); color: var(--pen); }
+body.sketch #stance .st.on { background: var(--acc); color: var(--pen); }
+body.sketch #stance .st b { font-family: var(--head); font-size: 24px; }
+body.sketch #stance .st em { color: var(--pen); opacity: 1; font-size: 15px; }
+body.sketch #reserve { background: var(--paper); color: var(--pen); font-family: var(--head); font-weight: 400; font-size: 28px; }
+body.sketch #grab { background: var(--acc); color: var(--pen); font-family: var(--head); font-weight: 400; font-size: 24px; }
+body.sketch #ability, body.sketch #feed .row, body.sketch #toast { background: var(--paper); color: var(--pen); }
+body.sketch #ability b, body.sketch #ability em, body.sketch #feed .row b { color: var(--pen); }
+body.sketch #feed .row i { background: var(--pen); color: var(--paper); }
+body.sketch #feed .row .you { color: #14806f; }
+body.sketch #feed .row .bot { color: #c2342a; }
+body.sketch #radar { border: 3px solid var(--pen); border-radius: 50%; box-shadow: 3px 4px 0 var(--pen); background: var(--paper); }
+body.sketch #cross i, body.sketch #cross b { background: #fffdf5; box-shadow: 0 0 0 2px var(--pen); }
+body.sketch .tbtn { background: rgba(246, 239, 224, 0.82); color: var(--pen); font-family: var(--head); font-weight: 400; font-size: 20px; letter-spacing: 0; text-transform: none; }
+body.sketch #b-grab { background: var(--acc); }
+body.sketch .say { background: #fffdf5; color: var(--pen); font-family: var(--body); font-size: 20px; }
+body.sketch .dmg { font-family: var(--head); color: #fffdf5; text-shadow: 2px 2px 0 var(--pen), -1px -1px 0 var(--pen), 1px -1px 0 var(--pen), -1px 1px 0 var(--pen); }
+body.sketch #pause .box, body.sketch #over .box { background: var(--paper); color: var(--pen); }
+body.sketch #over-title { font-family: var(--head); font-weight: 400; color: var(--pen); }
+/* hand-lettered sound effects */
+.pow {
+  position: absolute; transform: translate(-50%, -50%) rotate(var(--tilt, 0deg)); pointer-events: none; white-space: nowrap;
+  font: 400 44px/1 "Caveat Brush", "Comic Sans MS", cursive; letter-spacing: 0.02em;
+  text-shadow: 3px 4px 0 #1c1a24, -2px -2px 0 #1c1a24, 2px -2px 0 #1c1a24, -2px 2px 0 #1c1a24, 0 -2px 0 #1c1a24, 0 2px 0 #1c1a24, -2px 0 0 #1c1a24, 2px 0 0 #1c1a24;
+  animation: pow 0.8s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+@keyframes pow { 0% { opacity: 0; scale: 0.3; } 18% { opacity: 1; scale: 1.15; } 30% { scale: 1; } 75% { opacity: 1; } 100% { opacity: 0; scale: 1.05; } }
